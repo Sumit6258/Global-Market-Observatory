@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CATEGORIES, ENTITIES, LAYERS, RELATIONS } from '../data/technology-ecosystem'
-import { NO_FILTERS, breakdown, chipActive, chipsIn, entityById, filterEntities, multiLayer, registryStats, relationsOf, researchPath, validate } from './ecosystem'
+import { EVIDENCE_LABEL, NO_FILTERS, breakdown, chipActive, chipsIn, coverage, lanesIn, relationsByEvidence, entityById, filterEntities, multiLayer, registryStats, relationsOf, researchPath, validate } from './ecosystem'
 
 const ids = (f: Parameters<typeof filterEntities>[0]) => filterEntities(f).map(e => e.id)
 const copy = () => ({ entities: structuredClone(ENTITIES), categories: structuredClone(CATEGORIES), relations: structuredClone(RELATIONS) })
@@ -99,5 +99,38 @@ describe('selection, relationships and navigation', () => {
   it('reports sub-industries that have no entries', () => {
     const gaps = breakdown().flatMap(l => l.cats).filter(c => !c.names.length).map(c => c.cat.id)
     expect(gaps).toEqual(expect.arrayContaining(['parts', 'train', 'rsw']))
+  })
+})
+
+describe('lanes, coverage and evidence classes', () => {
+  it('places each company once per layer and everything else as a ghost', () => {
+    for (const l of LAYERS) {
+      const items = lanesIn(l.n).flatMap(x => x.items)
+      const primary = items.filter(i => !i.ghost).map(i => i.e.id)
+      expect(new Set(primary).size).toBe(primary.length)
+      expect(new Set(items.map(i => i.e.id)).size).toBe(primary.length)
+      expect(items.length).toBe(ENTITIES.flatMap(e => e.memberships).filter(m => m.layer === l.n).length)
+    }
+  })
+  it('counts every membership once and every company once per layer', () => {
+    const cov = coverage()
+    expect(cov.reduce((n, l) => n + l.memberships, 0)).toBe(registryStats().memberships)
+    expect(cov.flatMap(l => l.cats).reduce((n, c) => n + c.memberships, 0)).toBe(registryStats().memberships)
+    const layer1 = cov[0]
+    expect(layer1.entities).toBe(new Set(ENTITIES.filter(e => e.memberships.some(m => m.layer === 1)).map(e => e.id)).size)
+    expect(layer1.entities).toBeLessThan(layer1.memberships)
+  })
+  it('keeps a multi-role company as one unique company', () => {
+    const gpu = coverage()[0].cats.find(c => c.cat.id === 'gpu')!
+    expect(gpu.entities).toBe(gpu.memberships)
+    expect(gpu.members.map(x => x.e.id).sort()).toEqual(['amd', 'nvidia'])
+  })
+  it('separates verified commercial relationships from unchecked ones', () => {
+    const groups = Object.fromEntries(relationsByEvidence('nvidia').map(g => [g.k, g.items.map(r => (r.from === 'nvidia' ? r.to : r.from)).sort()]))
+    expect(groups.verified).toEqual(['micron'])
+    expect(groups['commercial-unchecked']).toEqual(['tsmc'])
+    expect(groups.integration).toEqual(['alphabet', 'amazon', 'microsoft'])
+    expect(groups.competitive).toEqual(['amd'])
+    expect(EVIDENCE_LABEL.verified).toContain('Verified')
   })
 })

@@ -3,19 +3,35 @@ import { BASKETS, PERIODS } from '../config'
 import { basket, ret } from '../engine'
 import { Chg, SourceLine, Spark, Tag } from '../ui'
 import Fundamentals from './Fundamentals'
-import { LAYERS } from '../data/technology-ecosystem'
-import { registryStats } from '../lib/ecosystem'
+import { LAYER_LINKS } from '../data/technology-ecosystem'
+import { coverage, registryStats } from '../lib/ecosystem'
+
+const NAV: [string, string][] = [['Value chain map', '/technology-ecosystem'], ['Industry exploration', '/technology-ecosystem?view=industry'], ['Company directory', '/technology-ecosystem?view=directory'], ['Company research', '/companies']]
 
 export default function Tech() {
   const s = registryStats()
+  const cov = coverage()
+  const max = Math.max(...cov.map(l => l.entities))
   return (
     <>
       <section className="first">
         <h1>Technology and AI Intelligence</h1>
-        <p className="lede">The technology economy by economic role, from chips to services. Explore how the seven layers connect, who operates in each, and open a company’s research page.</p>
-        <p><Link className="cta" to="/technology-ecosystem">Open the Technology and AI ecosystem</Link></p>
-        <ol className="plain">{LAYERS.map(l => <li key={l.n}>{l.n}. {l.name}</li>)}</ol>
-        <p className="note">{s.entities} entities and {s.relations} relationships. {s.checkedMemberships} of {s.memberships} role classifications and {s.checkedRelations} of {s.relations} relationships are checked against a source; the rest have an identified source that is not yet checked. <Link to="/methodology/coverage/matrix">See coverage</Link></p>
+        <p className="lede">An interactive exploration of how the global technology industry is structured, from chips to services. Choose a layer to see who operates in it and how the layers connect.</p>
+        <nav className="subnav" aria-label="Technology sections">{NAV.map(([t, to]) => <Link key={to} to={to}>{t}</Link>)}</nav>
+        <ol className="fchart" aria-label="The seven technology layers">
+          {cov.map(l => (
+            <li key={l.layer.n}>
+              <Link to={`/technology-ecosystem?layer=${l.layer.n}`} className="fc-row">
+                <span className="fc-n">{l.layer.n}</span>
+                <span className="fc-main"><b>{l.layer.name}</b><span className="mute">{l.layer.summary}</span></span>
+                <span className="fc-bar" aria-hidden="true"><i style={{ width: `${(l.entities / max) * 100}%` }} /></span>
+                <span className="fc-count">{l.entities} companies</span>
+              </Link>
+              {LAYER_LINKS.filter(k => k.from === l.layer.n && k.to === l.layer.n + 1).map(k => <p key={k.to} className="rail">General dependency, not a company relationship: {k.text}</p>)}
+            </li>
+          ))}
+        </ol>
+        <p className="note">Bar length is the number of companies the registry covers in a layer. It is registry coverage, not market size. {s.entities} companies in total, and a company with several roles appears in each of its layers. {s.checkedMemberships} of {s.memberships} role classifications and {s.checkedRelations} of {s.relations} relationships are checked against a source. <Link to="/methodology/coverage/matrix">Coverage</Link></p>
       </section>
 
       <Fundamentals />

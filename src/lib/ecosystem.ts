@@ -92,3 +92,39 @@ export function validate(r: Registry = { entities: ENTITIES, categories: CATEGOR
   }
   return out
 }
+
+export const membershipActive = (e: Entity, m: Membership, f: Filters) => entityOk(e, f) && memberOk(m, f)
+
+export interface LaneItem { e: Entity; m: Membership; ghost: boolean }
+// A layer split into its sub-industries. A company is placed once at its primary category in the layer (ghost false)
+// and appears as a faint mark (ghost true) in its other categories, so one company is never counted twice.
+export function lanesIn(layer: number) {
+  const placed = new Map(chipsIn(layer).map(x => [x.e.id, x.m.cat]))
+  return CATEGORIES.filter(c => c.layer === layer).map(cat => ({
+    cat,
+    items: ENTITIES.flatMap(e => e.memberships.filter(m => m.layer === layer && m.cat === cat.id).map((m): LaneItem => ({ e, m, ghost: placed.get(e.id) !== cat.id })))
+      .sort((a, b) => Number(a.ghost) - Number(b.ghost) || ORDER[a.m.part] - ORDER[b.m.part] || a.e.name.localeCompare(b.e.name)),
+  }))
+}
+
+// Registry coverage: how many memberships and how many unique companies the registry holds, never market size.
+export function coverage() {
+  return LAYERS.map(layer => {
+    const cats = CATEGORIES.filter(c => c.layer === layer.n).map(cat => {
+      const members = ENTITIES.flatMap(e => e.memberships.filter(m => m.cat === cat.id).map(m => ({ e, m })))
+      return { cat, memberships: members.length, entities: new Set(members.map(x => x.e.id)).size, members }
+    })
+    return { layer, cats, memberships: cats.reduce((n, c) => n + c.memberships, 0), entities: new Set(cats.flatMap(c => c.members.map(x => x.e.id))).size }
+  })
+}
+
+export type Evidence = 'verified' | 'commercial-unchecked' | 'integration' | 'competitive'
+export const EVIDENCE_LABEL: Record<Evidence, string> = {
+  verified: 'Verified commercial relationships',
+  'commercial-unchecked': 'Commercial relationships, source not yet checked',
+  integration: 'Product or platform integrations',
+  competitive: 'Competitors',
+}
+export const evidenceClass = (r: Relation): Evidence => (r.kind === 'competitive' ? 'competitive' : r.kind === 'integration' ? 'integration' : r.check ? 'verified' : 'commercial-unchecked')
+export const relationsByEvidence = (id: string) =>
+  (['verified', 'commercial-unchecked', 'integration', 'competitive'] as Evidence[]).map(k => ({ k, items: relationsOf(id).filter(r => evidenceClass(r) === k) })).filter(g => g.items.length)

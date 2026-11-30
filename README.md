@@ -32,3 +32,18 @@ Exchange data is licensed. TrueData states that its data is for personal or inte
 
 ## Known limitations and roadmap
 See the Methodology page. Next: SEC fundamentals with strict period validation, an Indian price source once licensed, and company pages.
+
+## Visualization status
+| Visualization | Status |
+|---|---|
+| Technology value chain: seven layers, sub-industry lanes, company nodes, evidence-styled relationship lines, layer rails | Implemented and browser-tested |
+| Technology page layer overview (entry point to the ecosystem) | Implemented and browser-tested |
+| Industry exploration: treemap of registry coverage, with a bar list on mobile | Implemented and browser-tested |
+| Company financial history charts (revenue, net income, operating margin, free cash flow, growth) | Implemented |
+| USD/INR history chart | Implemented |
+| Market Intelligence timeline with company and industry event markers (filings are a filterable list today) | Planned |
+| Pulse: index performance, sector treemap, market breadth, top gainers and losers | Blocked by market-data availability |
+| Comparison Lab: normalized performance, drawdown and volatility | Blocked by market-data availability |
+| Technology radar and custom basket performance charts | Blocked by market-data availability |
+
+Ecosystem counts and areas are registry coverage, never market size.

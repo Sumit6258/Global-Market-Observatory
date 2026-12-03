@@ -4,7 +4,7 @@ import { BASKETS, MARKETS, PERIODS, SECTORS, brand } from '../config'
 import { basket, demoSeries, localTime, ret, session } from '../engine'
 import { Chg, SourceLine, Tag } from '../ui'
 import { ago, useStatus } from '../data'
-import { Changes, Fx } from './Live'
+import { Activity, Changes, Fx } from './Live'
 
 type MK = 'india' | 'us'
 const KEYS: MK[] = ['india', 'us']
@@ -35,6 +35,7 @@ export default function Pulse() {
       <Fx />
       <section>
         <h2>What Changed?</h2>
+        <Activity />
         <Changes />
       </section>
       {!DEMO && (

@@ -39,11 +39,16 @@ See the Methodology page. Next: SEC fundamentals with strict period validation, 
 | Technology value chain: seven layers, sub-industry lanes, company nodes, evidence-styled relationship lines, layer rails | Implemented and browser-tested |
 | Technology page layer overview (entry point to the ecosystem) | Implemented and browser-tested |
 | Industry exploration: treemap of registry coverage, with a bar list on mobile | Implemented and browser-tested |
+| USD/INR chart: six time ranges, crosshair, keyboard reading, high and low marked, range change | Implemented and browser-tested |
+| Filings per week, stacked by form type (Pulse and Narrative, selectable by week) | Implemented and browser-tested |
+| Market Intelligence timeline: one row per company or grouped by technology layer, one marker per SEC filing, selectable | Implemented and browser-tested |
+| Fundamentals map: growth against profitability for the 21 covered companies, bubble area is revenue (Technology page) | Implemented and browser-tested |
+| Compare companies: up to four companies over six fiscal years, indexed revenue, margins, cash flow (fundamentals, not prices) | Implemented and browser-tested |
 | Company financial history charts (revenue, net income, operating margin, free cash flow, growth) | Implemented |
-| USD/INR history chart | Implemented |
-| Market Intelligence timeline with company and industry event markers (filings are a filterable list today) | Planned |
 | Pulse: index performance, sector treemap, market breadth, top gainers and losers | Blocked by market-data availability |
-| Comparison Lab: normalized performance, drawdown and volatility | Blocked by market-data availability |
+| Comparison Lab on prices: normalized performance, drawdown and volatility | Blocked by market-data availability |
 | Technology radar and custom basket performance charts | Blocked by market-data availability |
+
+Every chart is drawn only from the data files the pipeline fetched (SEC filings, SEC XBRL fundamentals, Frankfurter FX). A company with a missing figure shows a gap or is named as not plotted; nothing is estimated. The timeline covers SEC filings only. Charts were tested with a mouse and keyboard in an emulated browser, not on a physical touch device.
 
 Ecosystem counts and areas are registry coverage, never market size.

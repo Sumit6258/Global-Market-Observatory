@@ -10,6 +10,7 @@ import Methodology from './pages/Methodology'
 import Companies from './pages/Companies'
 import Ecosystem from './pages/Ecosystem'
 import Company from './pages/Company'
+import Compare from './pages/Compare'
 
 // Hash routing keeps direct refreshes working on GitHub Pages. The single-file preview uses in-memory routing.
 const R = ({ children }: { children: ReactNode }) => (import.meta.env.VITE_PREVIEW ? <MemoryRouter>{children}</MemoryRouter> : <HashRouter>{children}</HashRouter>)
@@ -34,11 +35,12 @@ function Shell({ children }: { children: ReactNode }) {
           <Link className="brand" to="/">{brand.name}</Link>
           <button className="menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>Menu</button>
           <nav id="nav" aria-label="Primary" className={open ? 'open' : ''} onClick={() => setOpen(false)}>
-            <NavLink to="/" end>The Pulse</NavLink>
+            <NavLink to="/" end>Pulse</NavLink>
             <NavLink to="/technology">Technology and AI</NavLink>
             <NavLink to="/technology-ecosystem">Ecosystem</NavLink>
-            <NavLink to="/narrative">The Narrative</NavLink>
+            <NavLink to="/narrative">Narrative</NavLink>
             <NavLink to="/companies">Companies</NavLink>
+            <NavLink to="/compare">Compare</NavLink>
           </nav>
           <div className="util">
             <Link to="/methodology">Methodology</Link>
@@ -75,6 +77,7 @@ export default function App() {
           <Route path="/narrative" element={<Narrative />} />
           <Route path="/companies" element={<Companies />} />
           <Route path="/company/:ticker" element={<Company />} />
+          <Route path="/compare" element={<Compare />} />
           <Route path="/methodology" element={<Methodology />} />
           <Route path="/methodology/:kind/:id" element={<Methodology />} />
           <Route path="*" element={<Navigate to="/" replace />} />

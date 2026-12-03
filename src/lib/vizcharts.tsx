@@ -1,0 +1,252 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
+import type { Filing, FundCo } from '../data'
+import { RANGES, bubblePoints, formGroup, layerGroups, nearestIndex, niceTicks, rangeIndices, weekBuckets, type Range } from './viz'
+import { show } from './statement'
+
+// Charts are drawn at the real pixel width of their container, so text stays readable on a phone.
+export function useWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(640)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const set = () => setW(Math.max(280, Math.floor(el.getBoundingClientRect().width)))
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, w] as const
+}
+export function useNarrow(px = 900) {
+  const q = `(max-width: ${px}px)`
+  const [m, set] = useState(() => matchMedia(q).matches)
+  useEffect(() => { const mq = matchMedia(q); const on = () => set(mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on) }, [q])
+  return m
+}
+const dfmt = (t: number, long: boolean) => new Date(t).toLocaleDateString('en-GB', long ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const full = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+export function TimeChart({ dates, values, label, unit, decimals = 2 }: { dates: string[]; values: number[]; label: string; unit: string; decimals?: number }) {
+  const [box, w] = useWidth()
+  const [range, setRange] = useState<Range>('1Y')
+  const [hover, setHover] = useState<number | null>(null)
+  const idx = useMemo(() => rangeIndices(dates, range), [dates, range])
+  const h = w < 520 ? 240 : 320
+  const m = { l: 58, r: 14, t: 14, b: 28 }
+  const pw = w - m.l - m.r, ph = h - m.t - m.b
+  if (!idx.length) return null
+  const xs = idx.map(i => Date.parse(`${dates[i]}T00:00:00Z`)), ys = idx.map(i => values[i])
+  const t0 = xs[0], t1 = xs[xs.length - 1]
+  const { ticks, lo, hi } = niceTicks(Math.min(...ys), Math.max(...ys), 4)
+  const X = (t: number) => m.l + (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * pw)
+  const Y = (v: number) => m.t + ((hi - v) / (hi - lo)) * ph
+  const line = ys.map((v, k) => `${k ? 'L' : 'M'}${X(xs[k]).toFixed(1)},${Y(v).toFixed(1)}`).join('')
+  const cur = hover ?? ys.length - 1
+  const hiI = ys.indexOf(Math.max(...ys)), loI = ys.indexOf(Math.min(...ys))
+  const long = t1 - t0 > 400 * 864e5
+  const xt = [0, 1, 2, 3, 4].map(k => t0 + ((t1 - t0) * k) / 4)
+  const move = (e: React.PointerEvent<SVGRectElement>) => { const r = e.currentTarget.getBoundingClientRect(); setHover(nearestIndex(xs, t0 + ((e.clientX - r.left) / r.width) * (t1 - t0))) }
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowLeft') setHover(Math.max(0, cur - 1)); else if (e.key === 'ArrowRight') setHover(Math.min(ys.length - 1, cur + 1))
+    else if (e.key === 'Home') setHover(0); else if (e.key === 'End') setHover(ys.length - 1); else if (e.key === 'Escape') setHover(null); else return
+    e.preventDefault()
+  }
+  const tx = X(xs[cur]), flip = tx > w - 170
+  return (
+    <div className="tchart" ref={box}>
+      <div className="seg" role="group" aria-label="Time range">{RANGES.map(r => <button key={r} aria-pressed={range === r} onClick={() => { setRange(r); setHover(null) }}>{r}</button>)}</div>
+      <svg width={w} height={h} role="img" tabIndex={0} aria-label={`${label}, ${dates[idx[0]]} to ${dates[idx[idx.length - 1]]}. Use the arrow keys to read values.`} onKeyDown={key} onBlur={() => setHover(null)}>
+        {ticks.map(t => <g key={t}><line x1={m.l} x2={w - m.r} y1={Y(t)} y2={Y(t)} className="grid" /><text x={m.l - 8} y={Y(t) + 4} textAnchor="end" className="ax">{t.toFixed(decimals > 2 ? 1 : decimals)}</text></g>)}
+        {xt.map((t, k) => <text key={k} x={Math.min(Math.max(X(t), m.l + 18), w - m.r - 18)} y={h - 8} textAnchor="middle" className="ax">{dfmt(t, long)}</text>)}
+        <path d={`${line}L${X(t1)},${m.t + ph}L${X(t0)},${m.t + ph}Z`} className="area" />
+        <path d={line} className="ln" />
+        <circle cx={X(xs[hiI])} cy={Y(ys[hiI])} r="3.5" className="dotx" /><circle cx={X(xs[loI])} cy={Y(ys[loI])} r="3.5" className="dotx" />
+        {hover !== null && <g><line x1={tx} x2={tx} y1={m.t} y2={m.t + ph} className="cross" /><circle cx={tx} cy={Y(ys[cur])} r="5" className="dot" />
+          <g transform={`translate(${flip ? tx - 156 : tx + 10},${m.t + 6})`}><rect width="146" height="40" className="tip" /><text x="8" y="16" className="tipt">{full(dates[idx[cur]])}</text><text x="8" y="33" className="tipv">{ys[cur].toFixed(decimals)} {unit}</text></g></g>}
+        <rect x={m.l} y={m.t} width={pw} height={ph} fill="transparent" style={{ touchAction: 'pan-y' }} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} />
+      </svg>
+      <p className="readout" role="status" aria-live="polite">{full(dates[idx[cur]])}: {ys[cur].toFixed(decimals)} {unit}. Range {dates[idx[0]]} to {dates[idx[idx.length - 1]]}: {((ys[ys.length - 1] / ys[0] - 1) * 100).toFixed(2)}% change, high {ys[hiI].toFixed(decimals)} ({full(dates[idx[hiI]])}), low {ys[loI].toFixed(decimals)} ({full(dates[idx[loI]])}).</p>
+    </div>
+  )
+}
+
+export function ActivityBars({ events, from, to, picked, onPick }: { events: { filed: string; form: string }[]; from: string; to: string; picked?: string | null; onPick?: (week: string | null) => void }) {
+  const [box, w] = useWidth()
+  const weeks = weekBuckets(events, from, to)
+  const max = Math.max(1, ...weeks.map(b => b.total))
+  const h = 150, m = { l: 26, r: 6, t: 10, b: 24 }
+  const bw = (w - m.l - m.r) / weeks.length, ph = h - m.t - m.b
+  const Y = (n: number) => m.t + ph - (n / max) * ph
+  return (
+    <div className="abars" ref={box}>
+      <svg width={w} height={h} role="group" aria-label="Filings per week, stacked by form type">
+        {[0, max].map(t => <g key={t}><line x1={m.l} x2={w - m.r} y1={Y(t)} y2={Y(t)} className="grid" /><text x={m.l - 6} y={Y(t) + 4} textAnchor="end" className="ax">{t}</text></g>)}
+        {weeks.map((b, i) => {
+          let acc = 0
+          return (
+            <g key={b.week} className={`wk${picked === b.week ? ' on' : ''}`} role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined} aria-pressed={onPick ? picked === b.week : undefined}
+              aria-label={`Week of ${full(b.week)}: ${b.total} filings (${b['8-K']} 8-K, ${b['10-Q']} 10-Q, ${b['10-K']} 10-K)`}
+              onClick={() => onPick?.(picked === b.week ? null : b.week)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(picked === b.week ? null : b.week) } }}>
+              <title>{`Week of ${full(b.week)}: ${b.total} filings`}</title>
+              <rect x={m.l + i * bw} y={m.t} width={bw} height={ph} className="hit" />
+              {(['8-K', '10-Q', '10-K'] as const).map(k => { const y0 = Y(acc + b[k]); const hh = (b[k] / max) * ph; acc += b[k]; return b[k] ? <rect key={k} x={m.l + i * bw + bw * 0.15} y={y0} width={bw * 0.7} height={hh} className={`f${k.replace('-', '')}`} /> : null })}
+            </g>
+          )
+        })}
+        {weeks.map((b, i) => (i % Math.ceil(weeks.length / 5) === 0 ? <text key={b.week} x={m.l + i * bw + bw / 2} y={h - 6} textAnchor="middle" className="ax">{dfmt(Date.parse(`${b.week}T00:00:00Z`), false)}</text> : null))}
+      </svg>
+      <p className="keyrow"><span><i className="sw f8K" /> 8-K</span><span><i className="sw f10Q" /> 10-Q</span><span><i className="sw f10K" /> 10-K</span><span className="mute">Amendments count with their form. Bars show filings per week.</span></p>
+    </div>
+  )
+}
+
+const evKey = (e: Filing) => e.accession ?? e.url
+export { evKey }
+
+export function FilingTimeline({ events, visible, selectedKey, onSelect, group, from, to }: { events: Filing[]; visible: (e: Filing) => boolean; selectedKey?: string | null; onSelect: (e: Filing) => void; group: 'company' | 'layer'; from: string; to: string }) {
+  const [box, w] = useWidth()
+  const tickers = [...new Set(events.map(e => e.ticker))].sort()
+  const layerOf = (t: string) => ENTITIES.find(x => x.research === t)?.memberships[0].layer ?? 0
+  const groups = group === 'layer' ? layerGroups(tickers, layerOf, LAYERS) : [{ head: '', tickers }]
+  const L = 66, R = 12, T = 26, RH = 30, HH = 22
+  let y = T
+  const rows: { ticker?: string; head?: string; y: number }[] = []
+  for (const g of groups) { if (g.head) { rows.push({ head: g.head, y }); y += HH } for (const t of g.tickers) { rows.push({ ticker: t, y }); y += RH } }
+  const h = y + 8
+  const t0 = Date.parse(`${from}T00:00:00Z`), t1 = Date.parse(`${to}T00:00:00Z`) + 864e5
+  const X = (t: number) => L + ((t - t0) / (t1 - t0)) * (w - L - R)
+  const weeksT: number[] = []
+  for (let t = t0; t <= t1; t += 14 * 864e5) weeksT.push(t)
+  // Filings on the same day for one company keep their exact date and are spread vertically instead.
+  const perDay = new Map<string, number>()
+  for (const e of events) perDay.set(`${e.ticker}|${e.filed}`, (perDay.get(`${e.ticker}|${e.filed}`) ?? 0) + 1)
+  const seen = new Map<string, number>()
+  return (
+    <div className="timeline" ref={box}>
+      <svg width={w} height={h} role="group" aria-label="Filing timeline: one row per company, one marker per filing">
+        {weeksT.map(t => <g key={t}><line x1={X(t)} x2={X(t)} y1={T - 6} y2={h - 6} className="grid" /><text x={X(t)} y={14} textAnchor="middle" className="ax">{dfmt(t, false)}</text></g>)}
+        {rows.map((r, i) => r.head ? <text key={i} x={4} y={r.y + 15} className="lh">{r.head}</text> : <g key={i}><line x1={L} x2={w - R} y1={r.y + RH / 2} y2={r.y + RH / 2} className="row" /><text x={L - 8} y={r.y + RH / 2 + 4} textAnchor="end" className="tk">{r.ticker}</text></g>)}
+        {events.map(e => {
+          const row = rows.find(r => r.ticker === e.ticker)
+          if (!row) return null
+          const day = `${e.ticker}|${e.filed}`; const n = seen.get(day) ?? 0; seen.set(day, n + 1)
+          const cx = X(Date.parse(`${e.filed}T12:00:00Z`)), cy = row.y + RH / 2 + (n - ((perDay.get(day) ?? 1) - 1) / 2) * 8
+          const g = formGroup(e.form), amend = e.form.endsWith('/A'), on = evKey(e) === selectedKey
+          const cls = `mk ${g === '8-K' ? 'k8' : g === '10-Q' ? 'kq' : 'kk'}${amend ? ' am' : ''}${visible(e) ? '' : ' dim'}${on ? ' sel' : ''}`
+          const label = `${e.company} filed Form ${e.form} on ${full(e.filed)}`
+          return (
+            <g key={evKey(e)} className={cls} role="button" tabIndex={0} aria-label={label} aria-pressed={on} onClick={() => onSelect(e)} onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(e) } }}>
+              <title>{label}</title>
+              <circle cx={cx} cy={cy} r="11" className="hit" />
+              {g === '8-K' ? <circle cx={cx} cy={cy} r="4.6" className="shape" /> : g === '10-Q' ? <rect x={cx - 4.4} y={cy - 4.4} width="8.8" height="8.8" className="shape" /> : <path d={`M${cx},${cy - 7}L${cx + 7},${cy}L${cx},${cy + 7}L${cx - 7},${cy}Z`} className="shape" />}
+              {on && <circle cx={cx} cy={cy} r="10" className="ring" />}
+            </g>
+          )
+        })}
+      </svg>
+      <p className="keyrow"><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8" /></svg> 8-K current report</span><span><svg width="14" height="14"><rect x="2.6" y="2.6" width="8.8" height="8.8" className="shape kq" /></svg> 10-Q quarterly</span><span><svg width="16" height="16"><path d="M8 1L15 8L8 15L1 8Z" className="shape kk" /></svg> 10-K annual</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8 am" /></svg> hollow means an amendment</span></p>
+    </div>
+  )
+}
+
+const MET: [string, string][] = [['revenueGrowth', 'Revenue growth'], ['operatingMargin', 'Operating margin'], ['grossMargin', 'Gross margin'], ['netMargin', 'Net profit margin'], ['fcfMargin', 'Free cash flow margin'], ['roe', 'Return on equity']]
+
+export function FundamentalsMap({ companies }: { companies: FundCo[] }) {
+  const [box, w] = useWidth()
+  const nav = useNavigate()
+  const [xk, setX] = useState('revenueGrowth')
+  const [yk, setY] = useState('operatingMargin')
+  const [hov, setHov] = useState<string | null>(null)
+  const { plotted, skipped } = useMemo(() => bubblePoints(companies, xk, yk), [companies, xk, yk])
+  const h = w < 520 ? 320 : 400, m = { l: 56, r: 18, t: 14, b: 40 }
+  if (!plotted.length) return <p className="mute">Nothing can be plotted for this pair of measures.</p>
+  const xd = niceTicks(Math.min(0, ...plotted.map(p => p.x)), Math.max(0, ...plotted.map(p => p.x)), 5)
+  const yd = niceTicks(Math.min(0, ...plotted.map(p => p.y)), Math.max(0, ...plotted.map(p => p.y)), 5)
+  const X = (v: number) => m.l + ((v - xd.lo) / (xd.hi - xd.lo)) * (w - m.l - m.r)
+  const Y = (v: number) => m.t + ((yd.hi - v) / (yd.hi - yd.lo)) * (h - m.t - m.b)
+  const maxRev = Math.max(...plotted.map(p => p.revenue)), rMax = w < 520 ? 17 : 27
+  const bubbles = [...plotted].sort((a, b) => b.revenue - a.revenue).map(p => ({ ...p, cx: X(p.x), cy: Y(p.y), r: Math.max(4, Math.sqrt(p.revenue / maxRev) * rMax) }))
+  // Labels go on their own layer above every bubble. Each tries right, left, above, then below, and is skipped if all four would collide.
+  const placed: { l: number; t: number; r: number; b: number }[] = []
+  const labels = new Map<string, { x: number; y: number; a: 'start' | 'end' | 'middle' }>()
+  for (const b of bubbles) {
+    const wd = b.ticker.length * 6.6 + 2
+    for (const c of [{ x: b.cx + b.r + 3, y: b.cy + 4, a: 'start' as const }, { x: b.cx - b.r - 3, y: b.cy + 4, a: 'end' as const }, { x: b.cx, y: b.cy - b.r - 4, a: 'middle' as const }, { x: b.cx, y: b.cy + b.r + 13, a: 'middle' as const }, { x: b.cx + b.r * 0.72 + 2, y: b.cy - b.r * 0.72 - 3, a: 'start' as const }, { x: b.cx + b.r * 0.72 + 2, y: b.cy + b.r * 0.72 + 12, a: 'start' as const }, { x: b.cx - b.r * 0.72 - 2, y: b.cy - b.r * 0.72 - 3, a: 'end' as const }, { x: b.cx - b.r * 0.72 - 2, y: b.cy + b.r * 0.72 + 12, a: 'end' as const }]) {
+      const l = c.a === 'start' ? c.x : c.a === 'end' ? c.x - wd : c.x - wd / 2, q = { l, t: c.y - 11, r: l + wd, b: c.y + 2 }
+      const inside = q.l >= m.l && q.r <= w - 2 && q.t >= m.t - 4 && q.b <= h - m.b + 2
+      const onBubble = bubbles.some(o => { const dx = Math.max(q.l - o.cx, 0, o.cx - q.r), dy = Math.max(q.t - o.cy, 0, o.cy - q.b); return o !== b && Math.hypot(dx, dy) < o.r + 1 })
+      if (inside && !onBubble && !placed.some(p => q.l < p.r && p.l < q.r && q.t < p.b && p.t < q.b)) { placed.push(q); labels.set(b.ticker, c); break }
+    }
+  }
+  const name = (k: string) => MET.find(x => x[0] === k)?.[1] ?? k
+  const tick = (ticks: number[]) => (v: number) => `${v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(ticks.every(t => Number.isInteger(Math.round(t * 1e6) / 1e4)) ? 0 : 1)}%`
+  const fx = tick(xd.ticks), fy = tick(yd.ticks)
+  const hv = bubbles.find(b => b.ticker === hov)
+  const sel = (label: string, v: string, on: (s: string) => void) => <label>{label}<select value={v} onChange={e => on(e.target.value)}>{MET.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+  return (
+    <div className="fmap" ref={box}>
+      <div className="filters">{sel('Horizontal axis', xk, setX)}{sel('Vertical axis', yk, setY)}</div>
+      <svg width={w} height={h} role="group" aria-label={`Fundamentals map: ${name(xk)} against ${name(yk)}, one bubble per company, sized by annual revenue`}>
+        {xd.ticks.map(t => <g key={`x${t}`}><line x1={X(t)} x2={X(t)} y1={m.t} y2={h - m.b} className={t === 0 ? 'zero' : 'grid'} /><text x={X(t)} y={h - m.b + 15} textAnchor="middle" className="ax">{fx(t)}</text></g>)}
+        {yd.ticks.map(t => <g key={`y${t}`}><line x1={m.l} x2={w - m.r} y1={Y(t)} y2={Y(t)} className={t === 0 ? 'zero' : 'grid'} /><text x={m.l - 6} y={Y(t) + 4} textAnchor="end" className="ax">{fy(t)}</text></g>)}
+        <text x={(m.l + w - m.r) / 2} y={h - 4} textAnchor="middle" className="axt">{name(xk)}</text>
+        <text transform={`translate(13,${(m.t + h - m.b) / 2}) rotate(-90)`} textAnchor="middle" className="axt">{name(yk)}</text>
+        {[...bubbles].sort((a, c) => (a.ticker === hov ? 1 : 0) - (c.ticker === hov ? 1 : 0)).map(b => (
+          <g key={b.ticker} className={`bub${hov === b.ticker ? ' on' : ''}`} role="link" tabIndex={0} aria-label={`${b.company}: ${name(xk)} ${show(b.x, 'pct')}, ${name(yk)} ${show(b.y, 'pct')}, revenue ${show(b.revenue, 'usd')}. Open company research.`}
+            onMouseEnter={() => setHov(b.ticker)} onMouseLeave={() => setHov(null)} onFocus={() => setHov(b.ticker)} onBlur={() => setHov(null)}
+            onClick={() => nav(`/company/${b.ticker}`)} onKeyDown={e => { if (e.key === 'Enter') nav(`/company/${b.ticker}`) }}>
+            <circle cx={b.cx} cy={b.cy} r={b.r} className="b" />
+          </g>
+        ))}
+        {bubbles.map(b => { const l = labels.get(b.ticker) ?? (hov === b.ticker ? { x: b.cx + b.r + 3, y: b.cy + 4, a: 'start' as const } : null); return l ? <text key={b.ticker} x={l.x} y={l.y} textAnchor={l.a} className="bl">{b.ticker}</text> : null })}
+        {hv && <g transform={`translate(${Math.min(hv.cx + 12, w - 190)},${Math.max(hv.cy - 52, 6)})`} pointerEvents="none"><rect width="178" height="72" className="tip" /><text x="8" y="16" className="tipt">{hv.company}</text><text x="8" y="32" className="tipv">{name(xk)} {show(hv.x, 'pct')}</text><text x="8" y="47" className="tipv">{name(yk)} {show(hv.y, 'pct')}</text><text x="8" y="63" className="tipv">Revenue {show(hv.revenue, 'usd')}</text></g>}
+      </svg>
+      <p className="note">Each bubble is one company, with area in proportion to annual revenue. Figures are from each company’s latest 10-K, and fiscal years end on different dates. This is a view of filings, not of prices. Select a bubble to open its research page.{skipped.length ? ` Not plotted for lack of a figure: ${skipped.map(s => s.ticker).join(', ')}.` : ''}</p>
+    </div>
+  )
+}
+
+export interface CSeries { id: string; name: string; full?: string; values: (number | null)[]; ends: (string | null)[] }
+const SHAPES = (x: number, y: number, k: number) => [`M${x - 4.5},${y}a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0`, `M${x - 4},${y - 4}h8v8h-8z`, `M${x},${y - 5.5}l5.5,10h-11z`, `M${x},${y - 6}l6,6l-6,6l-6,-6z`][k % 4]
+
+export function CompareChart({ series, labels, fmt, title }: { series: CSeries[]; labels: string[]; fmt: (v: number) => string; title: string }) {
+  const [box, w] = useWidth()
+  const [hover, setHover] = useState<number | null>(null)
+  const n = labels.length
+  const h = w < 520 ? 280 : 340, m = { l: 62, r: 16, t: 14, b: 30 }
+  const all = series.flatMap(s => s.values).filter((v): v is number => v !== null)
+  if (!all.length) return <p className="mute">No figures are available for this selection.</p>
+  const { ticks, lo, hi } = niceTicks(Math.min(...all), Math.max(...all), 4)
+  const X = (i: number) => m.l + ((w - m.l - m.r) * (i + 0.5)) / n
+  const Y = (v: number) => m.t + ((hi - v) / (hi - lo)) * (h - m.t - m.b)
+  const cur = hover
+  const move = (e: React.PointerEvent<SVGRectElement>) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)))) }
+  const key = (e: React.KeyboardEvent) => { const c = hover ?? n - 1; if (e.key === 'ArrowLeft') setHover(Math.max(0, c - 1)); else if (e.key === 'ArrowRight') setHover(Math.min(n - 1, c + 1)); else if (e.key === 'Escape') setHover(null); else return; e.preventDefault() }
+  return (
+    <div className="cchart" ref={box}>
+      <svg width={w} height={h} role="img" tabIndex={0} aria-label={`${title}. Use the arrow keys to read each fiscal year.`} onKeyDown={key} onBlur={() => setHover(null)}>
+        {ticks.map(t => <g key={t}><line x1={m.l} x2={w - m.r} y1={Y(t)} y2={Y(t)} className={t === 0 ? 'zero' : 'grid'} /><text x={m.l - 8} y={Y(t) + 4} textAnchor="end" className="ax">{fmt(t)}</text></g>)}
+        {labels.map((l, i) => <text key={l} x={X(i)} y={h - 8} textAnchor="middle" className="ax">{l}</text>)}
+        {cur !== null && <line x1={X(cur)} x2={X(cur)} y1={m.t} y2={h - m.b} className="cross" />}
+        {series.map((s, k) => {
+          const segs: string[][] = [[]]
+          s.values.forEach((v, i) => { if (v === null) segs.push([]); else segs[segs.length - 1].push(`${X(i)},${Y(v)}`) })
+          return (
+            <g key={s.id} className={`cs cs${k}`}>
+              {segs.filter(g => g.length > 1).map((g, j) => <polyline key={j} points={g.join(' ')} className="cl" />)}
+              {s.values.map((v, i) => (v === null ? null : <path key={i} d={SHAPES(X(i), Y(v), k)} className="cm" />))}
+            </g>
+          )
+        })}
+        {cur !== null && (() => { const x = X(cur), flip = x > w - 200; return (
+          <g transform={`translate(${flip ? x - 194 : x + 10},${m.t + 4})`} pointerEvents="none"><rect width="184" height={22 + series.length * 16} className="tip" /><text x="8" y="15" className="tipt">{labels[cur]}</text>
+            {series.map((s, k) => <text key={s.id} x="8" y={31 + k * 16} className={`tipv cs cs${k}`}>{s.name}: {s.values[cur] === null ? 'n/a' : fmt(s.values[cur] as number)}{s.ends[cur] ? ` (${s.ends[cur]})` : ''}</text>)}</g>) })()}
+        <rect x={m.l} y={m.t} width={w - m.l - m.r} height={h - m.t - m.b} fill="transparent" style={{ touchAction: 'pan-y' }} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} />
+      </svg>
+      <p className="keyrow">{series.map((s, k) => <span key={s.id} className={`cs cs${k}`}><svg width="20" height="14" aria-hidden="true"><line x1="0" x2="20" y1="7" y2="7" className="cl" /><path d={SHAPES(10, 7, k)} className="cm" /></svg> {s.full ?? s.name}</span>)}</p>
+    </div>
+  )
+}

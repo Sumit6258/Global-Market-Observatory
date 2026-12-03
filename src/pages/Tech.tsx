@@ -3,6 +3,7 @@ import { BASKETS, PERIODS } from '../config'
 import { basket, ret } from '../engine'
 import { Chg, SourceLine, Spark, Tag } from '../ui'
 import Fundamentals from './Fundamentals'
+import { FundMapSection } from './Compare'
 import { LAYER_LINKS } from '../data/technology-ecosystem'
 import { coverage, registryStats } from '../lib/ecosystem'
 
@@ -33,6 +34,8 @@ export default function Tech() {
         </ol>
         <p className="note">Bar length is the number of companies the registry covers in a layer. It is registry coverage, not market size. {s.entities} companies in total, and a company with several roles appears in each of its layers. {s.checkedMemberships} of {s.memberships} role classifications and {s.checkedRelations} of {s.relations} relationships are checked against a source. <Link to="/methodology/coverage/matrix">Coverage</Link></p>
       </section>
+
+      <FundMapSection />
 
       <Fundamentals />
 

@@ -1,0 +1,92 @@
+import type { FundCo, FundYear } from '../data'
+
+export type Range = '1M' | '3M' | '6M' | 'YTD' | '1Y' | '5Y'
+export const RANGES: Range[] = ['1M', '3M', '6M', 'YTD', '1Y', '5Y']
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+
+// First date of a range, counted back from the last observation.
+export function rangeStart(last: string, r: Range): string {
+  const d = new Date(`${last}T00:00:00Z`)
+  if (r === 'YTD') return `${d.getUTCFullYear() - 1}-12-31`
+  if (r === '1M') d.setUTCMonth(d.getUTCMonth() - 1)
+  else if (r === '3M') d.setUTCMonth(d.getUTCMonth() - 3)
+  else if (r === '6M') d.setUTCMonth(d.getUTCMonth() - 6)
+  else if (r === '1Y') d.setUTCFullYear(d.getUTCFullYear() - 1)
+  else d.setUTCFullYear(d.getUTCFullYear() - 5)
+  return iso(d)
+}
+// Indices from the last observation on or before the start date through the end.
+export function rangeIndices(dates: string[], r: Range): number[] {
+  if (!dates.length) return []
+  const start = rangeStart(dates[dates.length - 1], r)
+  let from = 0
+  for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= start) { from = i; break }
+  return dates.map((_, i) => i).slice(from)
+}
+
+export function nearestIndex(xs: number[], x: number): number {
+  let lo = 0, hi = xs.length - 1
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (xs[mid] < x) lo = mid; else hi = mid }
+  return Math.abs(xs[lo] - x) <= Math.abs(xs[hi] - x) ? lo : hi
+}
+
+export function niceTicks(min: number, max: number, count = 4) {
+  if (!(max > min)) { const p = Math.abs(min) || 1; min -= p * 0.05; max += p * 0.05 }
+  const raw = (max - min) / count
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  const step = ([1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) ?? 10 * mag)
+  const lo = Math.floor(min / step + 1e-9) * step, hi = Math.ceil(max / step - 1e-9) * step
+  const ticks: number[] = []
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v / step) * step)
+  return { ticks, lo: ticks[0], hi: ticks[ticks.length - 1] }
+}
+
+// First non-zero value becomes 100. Missing values stay missing.
+export function indexTo100(values: (number | null)[]): (number | null)[] {
+  const base = values.find(v => v !== null && v !== 0)
+  return base == null ? values.map(() => null) : values.map(v => (v === null ? null : (v / base) * 100))
+}
+
+export const weekStart = (d: string) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return iso(t) }
+export const formGroup = (form: string): '8-K' | '10-Q' | '10-K' => (form.startsWith('8-K') ? '8-K' : form.startsWith('10-K') ? '10-K' : '10-Q')
+
+// Consecutive Monday-based weeks from `from` to `to`, including weeks with no filings.
+export function weekBuckets(events: { filed: string; form: string }[], from: string, to: string) {
+  const out: { week: string; '8-K': number; '10-Q': number; '10-K': number; total: number }[] = []
+  const last = weekStart(to)
+  for (let w = weekStart(from); w <= last; ) {
+    out.push({ week: w, '8-K': 0, '10-Q': 0, '10-K': 0, total: 0 })
+    const d = new Date(`${w}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); w = iso(d)
+  }
+  for (const e of events) { const b = out.find(x => x.week === weekStart(e.filed)); if (b) { b[formGroup(e.form)]++; b.total++ } }
+  return out
+}
+
+export interface Bubble { ticker: string; company: string; x: number; y: number; revenue: number; fy: string }
+// Only companies with every needed figure are plotted. The rest are listed with the reason, never filled in.
+export function bubblePoints(companies: FundCo[], xKey: string, yKey: string) {
+  const val = (c: FundCo, k: string) => c.derived[k] ?? c.metrics[k] ?? null
+  const plotted: Bubble[] = [], skipped: { ticker: string; reason: string }[] = []
+  for (const c of companies) {
+    const x = val(c, xKey), y = val(c, yKey), rev = c.metrics.revenue
+    if (x == null || y == null) skipped.push({ ticker: c.ticker, reason: x == null ? `no ${xKey}` : `no ${yKey}` })
+    else if (rev == null || rev <= 0) skipped.push({ ticker: c.ticker, reason: 'no revenue' })
+    else plotted.push({ ticker: c.ticker, company: c.company, x, y, revenue: rev, fy: c.fiscalYearEnd })
+  }
+  return { plotted, skipped }
+}
+
+// Fiscal years are aligned by order, not by calendar date. Input is latest first, output oldest first, padded with gaps.
+export function alignByOrdinal<T>(years: T[], n: number): (T | null)[] {
+  const out: (T | null)[] = [...years].reverse().slice(-n)
+  while (out.length < n) out.unshift(null)
+  return out
+}
+export const metricOf = (y: FundYear | null, key: string): number | null => (y ? (y.derived[key] ?? y.metrics[key] ?? null) : null)
+
+// Every ticker lands in exactly one group. Companies the registry does not place in a layer are listed last, never dropped.
+export function layerGroups(tickers: string[], layerOf: (t: string) => number, layers: { n: number; name: string }[]) {
+  const groups = layers.map(l => ({ head: `${l.n}. ${l.name}`, tickers: tickers.filter(t => layerOf(t) === l.n) })).filter(g => g.tickers.length)
+  const rest = tickers.filter(t => !layers.some(l => l.n === layerOf(t)))
+  return rest.length ? [...groups, { head: 'Not placed in the value chain', tickers: rest }] : groups
+}

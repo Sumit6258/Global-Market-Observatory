@@ -1,21 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { ago, useData, type FundFile } from '../data'
 import { alignByOrdinal, indexTo100, metricOf } from '../lib/viz'
 import { CompareChart, FundamentalsMap, useNarrow, type CSeries } from '../lib/vizcharts'
 import { show, yearsOf } from '../lib/statement'
+import { downloadText, toCsv } from '../lib/csv'
+import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
+import { parseList, useQueryParam } from '../lib/urlstate'
 
 const usd = (v: number) => show(v, 'usd'), pct = (v: number) => show(v, 'pct')
-const METRICS: { id: string; key: string; label: string; fmt: (v: number) => string; indexed?: boolean; note: string }[] = [
-  { id: 'revenue-index', key: 'revenue', label: 'Revenue, indexed to 100', fmt: v => v.toFixed(0), indexed: true, note: 'Each company’s earliest year shown is set to 100, so growth can be compared across companies of very different size.' },
-  { id: 'revenue', key: 'revenue', label: 'Revenue', fmt: usd, note: 'Total revenue as reported in each annual filing.' },
-  { id: 'netIncome', key: 'netIncome', label: 'Net income', fmt: usd, note: 'Net income as reported. A negative figure is a net loss.' },
-  { id: 'freeCashFlow', key: 'freeCashFlow', label: 'Free cash flow', fmt: usd, note: 'Operating cash flow minus capital expenditure, calculated here. Companies define it in different ways.' },
-  { id: 'revenueGrowth', key: 'revenueGrowth', label: 'Revenue growth', fmt: pct, note: 'Change in revenue from the previous fiscal year.' },
-  { id: 'grossMargin', key: 'grossMargin', label: 'Gross margin', fmt: pct, note: 'Gross profit divided by revenue. Some companies do not report gross profit, and those show a gap.' },
-  { id: 'operatingMargin', key: 'operatingMargin', label: 'Operating margin', fmt: pct, note: 'Operating income divided by revenue.' },
-  { id: 'netMargin', key: 'netMargin', label: 'Net profit margin', fmt: pct, note: 'Net income divided by revenue.' },
-  { id: 'fcfMargin', key: 'fcfMargin', label: 'Free cash flow margin', fmt: pct, note: 'Free cash flow divided by revenue.' },
+const METRICS: { id: string; key: string; label: string; unit: string; fmt: (v: number) => string; indexed?: boolean; note: string }[] = [
+  { id: 'revenue-index', unit: 'index, first year shown = 100', key: 'revenue', label: 'Revenue, indexed to 100', fmt: v => v.toFixed(0), indexed: true, note: 'Each company’s earliest year shown is set to 100, so growth can be compared across companies of very different size.' },
+  { id: 'revenue', unit: 'USD', key: 'revenue', label: 'Revenue', fmt: usd, note: 'Total revenue as reported in each annual filing.' },
+  { id: 'netIncome', unit: 'USD', key: 'netIncome', label: 'Net income', fmt: usd, note: 'Net income as reported. A negative figure is a net loss.' },
+  { id: 'freeCashFlow', unit: 'USD', key: 'freeCashFlow', label: 'Free cash flow', fmt: usd, note: 'Operating cash flow minus capital expenditure, calculated here. Companies define it in different ways.' },
+  { id: 'revenueGrowth', unit: 'fraction, 0.25 = 25%', key: 'revenueGrowth', label: 'Revenue growth', fmt: pct, note: 'Change in revenue from the previous fiscal year.' },
+  { id: 'grossMargin', unit: 'fraction, 0.25 = 25%', key: 'grossMargin', label: 'Gross margin', fmt: pct, note: 'Gross profit divided by revenue. Some companies do not report gross profit, and those show a gap.' },
+  { id: 'operatingMargin', unit: 'fraction, 0.25 = 25%', key: 'operatingMargin', label: 'Operating margin', fmt: pct, note: 'Operating income divided by revenue.' },
+  { id: 'netMargin', unit: 'fraction, 0.25 = 25%', key: 'netMargin', label: 'Net profit margin', fmt: pct, note: 'Net income divided by revenue.' },
+  { id: 'fcfMargin', unit: 'fraction, 0.25 = 25%', key: 'fcfMargin', label: 'Free cash flow margin', fmt: pct, note: 'Free cash flow divided by revenue.' },
 ]
 const PRESETS: [string, string[]][] = [
   ['Cloud platforms', ['MSFT', 'AMZN', 'GOOGL', 'ORCL']],
@@ -26,24 +29,33 @@ const PRESETS: [string, string[]][] = [
 const LABELS = ['FY −5', 'FY −4', 'FY −3', 'FY −2', 'FY −1', 'Latest FY']
 
 export default function Compare() {
-  const { data, error, loading } = useData<FundFile>('fundamentals.json')
-  const [sel, setSel] = useState<string[]>(['MSFT', 'GOOGL', 'AMZN'])
-  const [mid, setMid] = useState('revenue-index')
+  usePageTitle('Compare companies')
+  const { data, error, loading, reload } = useData<FundFile>('fundamentals.json')
+  // The companies and the measure live in the address, so a comparison can be shared or reopened.
+  const [cRaw, setC] = useQueryParam('c', 'MSFT,GOOGL,AMZN')
+  const [midRaw, setMid] = useQueryParam('m', 'revenue-index')
+  const mid = METRICS.some(x => x.id === midRaw) ? midRaw : 'revenue-index'
   const m = METRICS.find(x => x.id === mid)!
   const narrow = useNarrow(700)
   const cos = data?.companies ?? []
+  const sel = parseList(cRaw, cos.length ? cos.map(c => c.ticker) : undefined, 4)
+  const setSel = (l: string[]) => setC(l.length ? l.join(',') : 'none')
   const picked = sel.map(t => cos.find(c => c.ticker === t)).filter((c): c is NonNullable<typeof c> => !!c)
   const series: CSeries[] = useMemo(() => picked.map(c => {
     const ys = alignByOrdinal(yearsOf(c), LABELS.length)
     const raw = ys.map(y => metricOf(y, m.key))
     return { id: c.ticker, name: c.ticker, full: `${c.ticker}, ${c.company}`, values: m.indexed ? indexTo100(raw) : raw, ends: ys.map(y => y?.fiscalYearEnd ?? null) }
   }), [picked.map(c => c.ticker).join(), mid, data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const toggle = (t: string) => setSel(s => (s.includes(t) ? s.filter(x => x !== t) : s.length < 4 ? [...s, t] : s))
+  const exportCsv = () => downloadText(`compare-${m.id}-${sel.join('-')}.csv`, toCsv([
+    ['Fiscal year (aligned by order, not by date)', ...series.flatMap(s => [`${s.id} ${m.label} (${m.unit})`, `${s.id} fiscal year end`])],
+    ...LABELS.map((l, i) => [l, ...series.flatMap(s => [s.values[i], s.ends[i]])]),
+  ]))
+  const toggle = (t: string) => setSel(sel.includes(t) ? sel.filter(x => x !== t) : sel.length < 4 ? [...sel, t] : sel)
   return (
     <section className="first">
       <h1>Compare companies</h1>
       <p className="lede">Compare up to four companies over their last six fiscal years, using figures from their annual SEC filings. This compares reported results, not share prices.</p>
-      {!data ? <p className="mute">{loading ? 'Loading.' : `Fundamentals are not available yet (${error}). They appear after the first successful data refresh.`}</p> : (
+      {!data ? (loading ? <Loading h={420} label="Loading fundamentals" /> : <Failed what="The fundamentals" error={error} onRetry={reload} />) : (
         <>
           <div className="seg" role="group" aria-label="Presets">{PRESETS.map(([n, t]) => <button key={n} onClick={() => setSel(t.filter(x => cos.some(c => c.ticker === x)))}>{n}</button>)}</div>
           <details className="pickco" key={narrow ? 'closed' : 'open'} open={!narrow}>
@@ -59,8 +71,9 @@ export default function Compare() {
               <h2>{m.label}</h2>
               <CompareChart series={series} labels={LABELS} fmt={m.fmt} title={`${m.label} for ${picked.map(c => c.company).join(', ')}`} />
               <p className="note">{m.note} Fiscal years are lined up by order, not by calendar date, because companies end their years in different months. The actual year end is shown when you hover or focus the chart and in the table below. Source: <Link to="/methodology/sources/sec-edgar">SEC EDGAR</Link> annual filings, retrieved {ago(data.retrievedAt)}.</p>
+              <div className="toolbar"><button className="tool" onClick={exportCsv}>Download CSV</button><CopyLink /></div>
               <h3>The figures</h3>
-              <div className="tbl"><table>
+              <div className="tbl" tabIndex={0} role="region" aria-label="Comparison figures"><table>
                 <thead><tr><th scope="col">Fiscal year</th>{picked.map(c => <th key={c.ticker} scope="col"><Link to={`/company/${c.ticker}`}>{c.ticker}</Link></th>)}</tr></thead>
                 <tbody>{LABELS.map((l, i) => (
                   <tr key={l}><th scope="row">{l}</th>{series.map(s => <td key={s.id}>{s.values[i] === null ? 'n/a' : m.fmt(s.values[i] as number)}{s.ends[i] ? <span className="mute fy">({s.ends[i]})</span> : null}</td>)}</tr>
@@ -75,12 +88,12 @@ export default function Compare() {
 }
 
 export function FundMapSection() {
-  const { data, error, loading } = useData<FundFile>('fundamentals.json')
+  const { data, error, loading, reload } = useData<FundFile>('fundamentals.json')
   return (
     <section id="fundamentals-map">
       <h2>Fundamentals map</h2>
       <p className="lede">Where the 21 companies we cover sit on growth and profitability, from their latest annual filings. <Link to="/compare">Compare companies over time</Link></p>
-      {!data ? <p className="mute">{loading ? 'Loading.' : `Not available yet (${error}).`}</p> : <FundamentalsMap companies={data.companies} />}
+      {!data ? (loading ? <Loading h={400} label="Loading fundamentals map" /> : <Failed what="The fundamentals map" error={error} onRetry={reload} />) : <FundamentalsMap companies={data.companies} />}
     </section>
   )
 }

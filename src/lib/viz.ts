@@ -90,3 +90,42 @@ export function layerGroups(tickers: string[], layerOf: (t: string) => number, l
   const rest = tickers.filter(t => !layers.some(l => l.n === layerOf(t)))
   return rest.length ? [...groups, { head: 'Not placed in the value chain', tickers: rest }] : groups
 }
+
+// A zoomed view is kept in the address as from_to. Returns the span of observations it covers, or null if it is not usable.
+const CUSTOM = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/
+export function customSpan(dates: string[], raw: string): [number, number] | null {
+  const m = CUSTOM.exec(raw)
+  if (!m || !dates.length) return null
+  const a = dates.findIndex(d => d >= m[1])
+  let b = -1
+  for (let i = dates.length - 1; i >= 0; i--) if (dates[i] <= m[2]) { b = i; break }
+  return a >= 0 && b - a >= 2 ? [a, b] : null
+}
+export function measure(dates: string[], values: number[], i0: number, i1: number) {
+  const [a, b] = i0 <= i1 ? [i0, i1] : [i1, i0]
+  return { from: dates[a], to: dates[b], v0: values[a], v1: values[b], change: values[b] / values[a] - 1, diff: values[b] - values[a], days: Math.round((Date.parse(dates[b]) - Date.parse(dates[a])) / 864e5) }
+}
+
+export type Dir = 'left' | 'right' | 'up' | 'down'
+export interface Spot { id: string; x: number; y: number; row?: string }
+// Arrow-key movement between marks on a chart.
+// With rows (a timeline): left and right stay in the row and go to the next mark in time; up and down first step through marks
+// stacked on the same day, then go to the nearest other row, landing on the mark closest in time.
+// Without rows (a scatter plot): the nearest mark in that direction wins. Returns null when there is nothing further that way.
+export function nextInDirection(pts: Spot[], from: string, dir: Dir, byRow = false): string | null {
+  const cur = pts.find(p => p.id === from)
+  if (!cur) return pts[0]?.id ?? null
+  const horiz = dir === 'left' || dir === 'right', sign = dir === 'right' || dir === 'down' ? 1 : -1
+  const primary = (p: Spot) => (horiz ? p.x - cur.x : p.y - cur.y) * sign
+  const dx = (p: Spot) => Math.abs(p.x - cur.x), dy = (p: Spot) => Math.abs(p.y - cur.y)
+  const ahead = pts.filter(p => p.id !== from && primary(p) > 0.5)
+  const best = (list: Spot[], score: (p: Spot) => number) => (list.length ? list.reduce((b, p) => (score(p) < score(b) ? p : b)).id : null)
+  if (!byRow) return best(ahead, p => (horiz ? primary(p) + 2 * dy(p) : primary(p) + 2 * dx(p)))
+  if (horiz) return best(ahead.filter(p => p.row === cur.row), p => primary(p) + 0.01 * dy(p))
+  const stack = ahead.filter(p => p.row === cur.row && dx(p) <= 1)
+  if (stack.length) return best(stack, primary)
+  const others = ahead.filter(p => p.row !== cur.row)
+  if (!others.length) return null
+  const nearestRow = others.reduce((b, p) => (primary(p) < primary(b) ? p : b)).row
+  return best(others.filter(p => p.row === nearestRow), dx)
+}

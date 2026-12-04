@@ -6,10 +6,12 @@ import Fundamentals from './Fundamentals'
 import { FundMapSection } from './Compare'
 import { LAYER_LINKS } from '../data/technology-ecosystem'
 import { coverage, registryStats } from '../lib/ecosystem'
+import { usePageTitle } from '../lib/page'
 
 const NAV: [string, string][] = [['Value chain map', '/technology-ecosystem'], ['Industry exploration', '/technology-ecosystem?view=industry'], ['Company directory', '/technology-ecosystem?view=directory'], ['Company research', '/companies']]
 
 export default function Tech() {
+  usePageTitle('Technology and AI')
   const s = registryStats()
   const cov = coverage()
   const max = Math.max(...cov.map(l => l.entities))

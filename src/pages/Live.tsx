@@ -4,13 +4,14 @@ import { ago, effStatus, etTime, itemText, useData, useStatus, type FilingsFile 
 import { retDate } from '../engine'
 import { Chg, Tag } from '../ui'
 import { ActivityBars, TimeChart } from '../lib/vizcharts'
+import { Failed, Loading } from '../lib/page'
 
 interface FxFile { asOf: string; retrievedAt: string; dates: string[]; values: number[] }
 
 export function Fx() {
-  const { data, error, loading } = useData<FxFile>('fx.json')
+  const { data, error, loading, reload } = useData<FxFile>('fx.json')
   const ds = useStatus()?.datasets.find(d => d.id === 'fx-usd-inr')
-  if (!data) return <section><h2>USD/INR</h2><p className="mute">{loading ? 'Loading.' : `Not available yet (${error}). It appears after the first successful data refresh.`}</p></section>
+  if (!data) return <section><h2>USD/INR</h2>{loading ? <Loading h={420} label="Loading USD/INR chart" /> : <Failed what="The USD/INR series" error={error} onRetry={reload} />}</section>
   const v = data.values
   const L = v.length - 1
   return (
@@ -25,8 +26,8 @@ export function Fx() {
 }
 
 export function Changes({ limit = 8 }: { limit?: number }) {
-  const { data, error, loading } = useData<FilingsFile>('filings.json')
-  if (!data) return <p className="mute">{loading ? 'Loading.' : `No filings loaded yet (${error}). They appear after the first successful data refresh.`}</p>
+  const { data, error, loading, reload } = useData<FilingsFile>('filings.json')
+  if (!data) return loading ? <Loading h={360} label="Loading filings" /> : <Failed what="The filings" error={error} onRetry={reload} />
   return (
     <>
       <ul className="plain">
@@ -40,7 +41,8 @@ export function Changes({ limit = 8 }: { limit?: number }) {
 }
 
 export function Activity() {
-  const { data } = useData<FilingsFile>('filings.json')
+  const { data, loading } = useData<FilingsFile>('filings.json')
+  if (loading && !data) return <Loading h={190} label="Loading filing activity" />
   if (!data || !data.events.length) return null
   const to = [data.retrievedAt.slice(0, 10), ...data.events.map(e => e.filed)].sort().pop() as string
   return (

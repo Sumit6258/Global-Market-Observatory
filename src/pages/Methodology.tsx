@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { usePageTitle } from '../lib/page'
 import { Link, useParams } from 'react-router-dom'
 import { BASKETS, INDIA_COVERAGE, LEDGER, LIMITATIONS, MARKETS, METRICS, MIN_COVERAGE, REVIEWED, SOURCES, STATUS_RULES, type Status } from '../config'
 import { basket, hm, pct } from '../engine'
@@ -14,6 +15,7 @@ const TOC: [string, string, string][] = [
 ]
 
 export default function Methodology() {
+  usePageTitle('Methodology and data sources')
   const { kind, id } = useParams()
   const st = useStatus()
   const fund = useData<FundFile>('fundamentals.json').data
@@ -35,7 +37,7 @@ export default function Methodology() {
 
         <section id="guide-status" className={cl('guide-status')}>
           <h2>How to read this platform</h2>
-          <div className="tbl"><table><thead><tr><th>Status label</th><th>Assignment rule</th></tr></thead>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Status labels"><table><thead><tr><th>Status label</th><th>Assignment rule</th></tr></thead>
             <tbody>{Object.entries(STATUS_RULES).map(([s, r]) => <tr key={s}><td><Tag s={s as Status} /></td><td>{r}</td></tr>)}</tbody></table></div>
           <p>Each dataset stores its as-of time (when the observation was valid) and its retrieval time (when GitHub Actions fetched it). The provider’s own publication time is not captured. Age is measured from the as-of time.</p>
           <p>A basket is a custom analytical index built by this platform. It is not an official exchange index and is always labelled as such. Analytical statements are either a confirmed fact, a market observation or an interpretation, and event timing is never presented as causation.</p>
@@ -43,7 +45,7 @@ export default function Methodology() {
 
         <section id="sources-registry" className={cl('sources-registry')}>
           <h2>Data sources</h2>
-          <div className="tbl"><table>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Data sources"><table>
             <thead><tr><th>Source</th><th>Supplies</th><th>Access</th><th>Delay</th><th>Credentials</th><th>Terms</th><th>Redistribution</th><th>Terms reviewed</th><th>Known issues</th><th>Used by</th></tr></thead>
             <tbody>{SOURCES.map(s => (
               <tr key={s.id} id={`sources-${s.id}`} className={cl(`sources-${s.id}`)}>
@@ -54,7 +56,7 @@ export default function Methodology() {
 
         <section id="freshness-ledger" className={cl('freshness-ledger')}>
           <h2>Data freshness</h2>
-          <div className="tbl"><table>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Data freshness"><table>
             <thead><tr><th>Dataset</th><th>Provider</th><th>Status</th><th>As-of</th><th>Retrieved</th><th>Age</th><th>Records</th><th>Last result</th></tr></thead>
             <tbody>{(st?.datasets ?? []).map(r => <tr key={r.id}><td>{r.name}{r.note ? `, ${r.note}` : ''}</td><td><Link to={`/methodology/sources/${r.source}`}>{r.source}</Link></td><td><Tag s={effStatus(r)} /></td><td>{r.asOf ?? 'none'}</td><td>{r.retrievedAt ?? 'none'}</td><td>{ago(r.asOf)}</td><td>{r.records}</td><td>{r.error ? `Failed ${r.failedAt}: ${r.error}. Showing the last good data.` : 'Succeeded'}</td></tr>)}{DEMO && LEDGER.map(r => <tr key={r.ds}><td>{r.ds}</td><td>{r.src}</td><td><Tag s={r.st} /></td><td>none</td><td>none</td><td>n/a</td><td>0</td><td>Synthetic</td></tr>)}{!st && <tr><td colSpan={8}>The status file has not been generated yet. Run the Refresh data workflow once.</td></tr>}</tbody></table></div>
           <p><b>Snapshot pipeline.</b> The Refresh data workflow runs twice a day. Scheduled runs can be delayed, skipped or paused, so the real last run is shown: {st ? <>{st.runUrl ? <a href={st.runUrl}>run</a> : 'run'} generated {st.generatedAt}, {ago(st.generatedAt)}.</> : 'not available yet.'} <b>Provider health.</b> A failed refresh keeps the last good file, and the table above reports the error.</p>
@@ -84,9 +86,9 @@ export default function Methodology() {
             return (
               <div key={b.id} id={`baskets-${b.id}`} className={cl(`baskets-${b.id}`)}>
                 <h3>{b.name}</h3>
-                <div className="tbl"><table><tbody>{facts.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table></div>
+                <div className="tbl" tabIndex={0} role="region" aria-label={`${b.name}, definition`}><table><tbody>{facts.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table></div>
                 {c && (
-                  <div className="tbl"><table>
+                  <div className="tbl" tabIndex={0} role="region" aria-label={`${b.name}, latest calculation`}><table>
                     <caption>Latest calculation, DEMO data</caption>
                     <thead><tr><th>Constituent</th><th>Return</th><th>Contribution</th></tr></thead>
                     <tbody>{c.last.map(x => <tr key={x.n}><td>{x.n}</td><td>{pct(x.r)}</td><td>{pct(x.c)}</td></tr>)}
@@ -109,7 +111,7 @@ export default function Methodology() {
           <h2>Fundamentals definitions</h2>
           <p>Annual figures only, from 10-K filings in SEC XBRL company facts. A flow item must cover a full year (350 to 380 days) and a balance item must be a point in time. Periods are identified by their dates, because the fy and fp fields in company facts describe the filing, not the fact. Every metric for a company comes from the same fiscal year as its revenue, and an item missing for that year is shown as n/a instead of being taken from an older year. When a year is restated, the latest filing wins. Values are absolute US dollars (EPS in dollars per share). Derived indicators use year-end balances, not averages, are calculated only when their inputs exist, and are dropped when the result is implausible. Total debt is not derived: long-term debt is the reported noncurrent amount only. Where a company does not report NetIncomeLoss, ProfitLoss (consolidated, including noncontrolling interests) is used, and the concept actually used is shown in the company detail. Company pages show up to six consecutive fiscal years, and a gap in the revenue series ends the history. Free cash flow subtracts gross capital expenditure, so it can differ from a company’s own measure: Amazon, for example, subtracts proceeds and incentives and reports a different figure.</p>
           {fund ? (
-            <div className="tbl"><table>
+            <div className="tbl" tabIndex={0} role="region" aria-label="Fundamentals definitions"><table>
               <thead><tr><th>Group</th><th>Metric</th><th>XBRL concepts in priority order, or formula</th></tr></thead>
               <tbody>{fund.schema.map(x => <tr key={x.key}><td>{x.group}</td><td>{x.label}</td><td>{x.concepts ? x.concepts.join(', ') : x.formula}</td></tr>)}</tbody>
             </table></div>
@@ -124,7 +126,7 @@ export default function Methodology() {
         <section id="coverage-india" className={cl('coverage-india')}>
           <h2>Indian market coverage</h2>
           <p>No Indian index or equity price source is connected. Authorised NSE and BSE vendors licence data for personal or internal use, and public display needs written approval from the exchanges and the vendor, so nothing is shown rather than anything estimated. USD/INR is foreign-exchange data, not NSE or BSE data.</p>
-          <div className="tbl"><table>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Indian market coverage"><table>
             <thead><tr><th>Instrument</th><th>Exchange</th><th>Type</th><th>Data source</th><th>Latest observation</th><th>Status</th></tr></thead>
             <tbody>{INDIA_COVERAGE.map(i => <tr key={i.n}><td>{i.n}</td><td>{i.x}</td><td>{i.t}</td><td>None</td><td>None</td><td><span className="tag">NOT IMPLEMENTED</span></td></tr>)}</tbody>
           </table></div>
@@ -132,7 +134,7 @@ export default function Methodology() {
 
         <section id="limitations-register" className={cl('limitations-register')}>
           <h2>Known limitations</h2>
-          <div className="tbl"><table><thead><tr><th>Limitation</th><th>Affects</th><th>Status</th></tr></thead>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Known limitations"><table><thead><tr><th>Limitation</th><th>Affects</th><th>Status</th></tr></thead>
             <tbody>{LIMITATIONS.map(l => <tr key={l.id} id={`limitations-${l.id}`} className={cl(`limitations-${l.id}`)}><td>{l.text}</td><td>{l.affects}</td><td>{l.status}</td></tr>)}</tbody></table></div>
         </section>
 

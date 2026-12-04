@@ -4,6 +4,9 @@ import { Chart } from '../lib/charts'
 import { STATEMENTS, uniq, edgarCompanyUrl, filingUrl, fiscalYearEndLabel, seriesOf, shortUsd, show, statementRows, yearsOf, type Statement } from '../lib/statement'
 import { ago, categoriesOf, effStatus, etTime, itemText, useData, useStatus, type CompaniesFile, type FilingsFile, type FundFile } from '../data'
 import { Tag } from '../ui'
+import { downloadText, toCsv } from '../lib/csv'
+import { Loading, SectionNav, usePageTitle } from '../lib/page'
+import { metricOf } from '../lib/viz'
 import { ENTITIES } from '../data/technology-ecosystem'
 import { category } from '../lib/ecosystem'
 
@@ -19,14 +22,16 @@ export default function Company() {
   const st = useStatus()
   const [tab, setTab] = useState<Statement>('Income statement')
   const [flt, setFlt] = useState('All')
+  const [year, setYear] = useState<string | null>(null)
   const co = fund.data?.companies.find(c => c.ticker === T)
   const pr = prof.data?.companies.find(c => c.ticker === T)
+  const waiting = fund.loading || prof.loading
+  usePageTitle(co || pr ? `${co?.company ?? pr?.company} (${T})` : waiting ? T : 'Company not found')
   if (!co && !pr) {
-    const wait = fund.loading || prof.loading
     return (
       <section className="first">
-        <h1>{wait ? 'Loading' : 'Company not found'}</h1>
-        {!wait && <p>There is no data for {T || 'this company'}. <Link to="/companies">Browse the company directory</Link>. Company data appears after the first successful refresh.</p>}
+        <h1>{waiting ? T || 'Loading' : 'Company not found'}</h1>
+        {waiting ? <Loading h={320} label="Loading company" /> : <p>There is no data for {T || 'this company'}. <Link to="/companies">Browse the company directory</Link>, or <button className="lnk" onClick={() => window.dispatchEvent(new Event('gmo:search'))}>search the site</button>. Company data appears after the first successful refresh.</p>}
       </section>
     )
   }
@@ -47,52 +52,67 @@ export default function Company() {
     ['Technology ecosystem', eco ? <><Link to={`/technology-ecosystem/${eco.id}`}>Open in the ecosystem map</Link>: {eco.memberships.map(m => category(m.cat)?.name).join(', ')}</> : 'Not in the ecosystem registry'],
     ['Business description', 'Not shown. The SEC data in use has no verified description text.'],
   ]
-  const chart = (title: string, key: string, from: 'metrics' | 'derived', kind: 'bar' | 'line', fmt: (v: number) => string) =>
-    <Chart title={title} points={seriesOf(ys, key, from)} kind={kind} fmt={fmt} />
+  const chart = (title: string, key: string, from: 'metrics' | 'derived', kind: 'bar' | 'line', fmt: (v: number) => string, mode: 'pct' | 'pp' = 'pct') =>
+    <Chart title={title} points={seriesOf(ys, key, from)} kind={kind} fmt={fmt} mode={mode} active={year} onPick={setYear} />
+  const yr = year ? ys.find(y => y.fiscalYearEnd === year) : undefined
+  const stmtCsv = () => downloadText(`${T}-${tab.toLowerCase().replace(/\s+/g, '-')}.csv`, toCsv([['Item', ...ys.map(y => `FY ended ${y.fiscalYearEnd}`)], ...rows.map(r => [r.label, ...r.cells])]))
   return (
     <>
-      <section className="first">
+      <section className="first" id="overview">
         <nav aria-label="Breadcrumb" className="crumbs"><Link to="/technology">Technology and AI</Link> / <Link to="/companies">Companies</Link> / {name}</nav>
         <h1>{name} <span className="mute">({T})</span></h1>
+        <p><Link className="tool" to={`/compare?c=${T}`}>Compare {T} with other companies</Link></p>
         <dl className="facts">{facts.map(([k, v]) => <div className="fact" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       </section>
+      <SectionNav items={[['overview', 'Overview'], ['statements', 'Financial statements'], ...(co ? [['history', 'Financial history'] as [string, string]] : []), ['disclosures', 'Corporate disclosures'], ['provenance', 'Data provenance']]} />
 
-      <section>
+      <section id="statements">
         <h2>Financial statements</h2>
         {!co || !fund.data ? <p className="mute">Annual statements are not available yet. They appear after the first successful fundamentals refresh.</p> : (
           <>
             <p className="lede">Annual figures from the 10-K, in US dollars. These are filings, not real-time data. n/a means the company does not report the item for that year.</p>
             <div className="seg" role="group" aria-label="Statement">{STATEMENTS.map(s => <button key={s} aria-pressed={tab === s} onClick={() => setTab(s)}>{s}</button>)}</div>
-            <div className="tbl stmt">
+            <div className="tbl stmt" tabIndex={0} role="region" aria-label="Financial statements">
               <table>
                 <caption>{name}, {tab.toLowerCase()}, annual</caption>
-                <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>10-K filed {y.filed}</a></th>)}</tr></thead>
-                <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i}>{show(v, r.kind)}</td>)}</tr>)}</tbody>
+                <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd} className={y.fiscalYearEnd === year ? 'cur' : undefined} aria-current={y.fiscalYearEnd === year ? 'true' : undefined}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>10-K filed {y.filed}</a></th>)}</tr></thead>
+                <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i} className={ys[i].fiscalYearEnd === year ? 'cur' : undefined}>{show(v, r.kind)}</td>)}</tr>)}</tbody>
               </table>
             </div>
+            <div className="toolbar"><button className="tool" onClick={stmtCsv}>Download this statement as CSV</button></div>
             {rows.some(r => r.note) && <ul className="note">{rows.filter(r => r.note).map(r => <li key={r.key}>{r.label}: {r.note}</li>)}</ul>}
           </>
         )}
       </section>
 
       {co && (
-        <section>
+        <section id="history">
           <h2>Financial history</h2>
-          <p className="note">Validated annual observations only, oldest to newest, up to six consecutive fiscal years.</p>
+          <p className="note">Validated annual observations only, oldest to newest, up to six consecutive fiscal years. Hover or focus a year to read it, or select a year to highlight it in every chart and in the statements table.</p>
+          <div className="seg" role="group" aria-label="Fiscal year to highlight">
+            {[...ys].reverse().map(y => <button key={y.fiscalYearEnd} aria-pressed={year === y.fiscalYearEnd} onClick={() => setYear(year === y.fiscalYearEnd ? null : y.fiscalYearEnd)}>{new Date(`${y.fiscalYearEnd}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })}</button>)}
+          </div>
+          {yr && (
+            <div className="evcard" role="region" aria-label="Selected fiscal year">
+              <b>Fiscal year ended {yr.fiscalYearEnd}</b> <span className="mute">10-K filed {yr.filed}, <a href={filingUrl(co.cik, yr.accession)}>original filing</a></span>
+              <dl className="yrfacts">{([['Revenue', 'revenue', 'usd'], ['Net income', 'netIncome', 'usd'], ['Operating margin', 'operatingMargin', 'pct'], ['Free cash flow', 'freeCashFlow', 'usd'], ['Revenue growth', 'revenueGrowth', 'pct']] as [string, string, string][]).map(([l, k, kd]) => <div key={k}><dt>{l}</dt><dd>{show(metricOf(yr, k), kd)}</dd></div>)}</dl>
+              <button className="lnk nopad" onClick={() => setYear(null)}>Clear selection</button>
+            </div>
+          )}
           <div className="charts">
             {chart('Revenue', 'revenue', 'metrics', 'bar', shortUsd)}
             {chart('Net income', 'netIncome', 'metrics', 'bar', shortUsd)}
-            {chart('Operating margin', 'operatingMargin', 'derived', 'line', pct)}
+            {chart('Operating margin', 'operatingMargin', 'derived', 'line', pct, 'pp')}
             {chart('Free cash flow', 'freeCashFlow', 'derived', 'bar', shortUsd)}
-            {chart('Revenue growth', 'revenueGrowth', 'derived', 'line', pct)}
+            {chart('Revenue growth', 'revenueGrowth', 'derived', 'line', pct, 'pp')}
           </div>
         </section>
       )}
 
-      <section>
+      <section id="disclosures">
         <h2>Corporate disclosures</h2>
         <div className="seg" role="group" aria-label="Filing type">{FILTERS.map(x => <button key={x} aria-pressed={flt === x} onClick={() => setFlt(x)}>{x}</button>)}</div>
-        {!fil.data ? <p className="mute">{fil.loading ? 'Loading.' : 'Filings are not available yet.'}</p> : (
+        {!fil.data ? (fil.loading ? <Loading h={200} label="Loading filings" /> : <p className="mute">Filings are not available yet.</p>) : (
           <>
             <p className="note">{events.length} filings in the last 120 days that the refresh keeps. {cik ? <a href={edgarCompanyUrl(cik)}>All filings on SEC EDGAR</a> : null}</p>
             <ul className="plain">
@@ -108,7 +128,7 @@ export default function Company() {
         )}
       </section>
 
-      <section>
+      <section id="provenance">
         <h2>Data provenance</h2>
         <dl className="facts">
           {([

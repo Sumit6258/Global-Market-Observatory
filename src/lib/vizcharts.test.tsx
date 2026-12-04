@@ -32,7 +32,7 @@ describe('TimeChart', () => {
   const dates = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10))
   const values = dates.map((_, i) => 90 + Math.sin(i / 20) * 3)
   it('offers the six ranges and describes the series for assistive technology', () => {
-    const html = renderToStaticMarkup(<TimeChart dates={dates} values={values} label="USD/INR" unit="INR per USD" decimals={4} />)
+    const html = renderToStaticMarkup(<MemoryRouter><TimeChart dates={dates} values={values} label="USD/INR" unit="INR per USD" decimals={4} /></MemoryRouter>)
     for (const r of ['1M', '3M', '6M', 'YTD', '1Y', '5Y']) expect(html).toContain(`>${r}</button>`)
     expect(html).toContain('aria-label="USD/INR, ')
     expect(html).toContain('INR per USD')

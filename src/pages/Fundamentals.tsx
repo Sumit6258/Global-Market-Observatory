@@ -17,7 +17,7 @@ export default function Fundamentals() {
     <section>
       <h2>US company fundamentals</h2>
       <p className="lede">Annual figures from each company’s latest 10-K, in US dollars. These are SEC filings, not a price feed. n/a means the filing does not report the item or it could not be calculated.</p>
-      <div className="tbl">
+      <div className="tbl" tabIndex={0} role="region" aria-label="US company fundamentals">
         <table>
           <thead><tr><th>Company</th><th>Market</th><th>Fiscal year ended</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}<th>10-K filed</th></tr></thead>
           <tbody>
@@ -35,7 +35,7 @@ export default function Fundamentals() {
         <label>Company detail<select value={sel.ticker} onChange={e => setT(e.target.value)}>{data.companies.map(c => <option key={c.ticker} value={c.ticker}>{c.company} ({c.ticker})</option>)}</select></label>
       </div>
       {groups.map(g => (
-        <div className="tbl" key={g}>
+        <div className="tbl" tabIndex={0} role="region" aria-label={`${sel.company}, ${g.toLowerCase()}`} key={g}>
           <table>
             <caption>{sel.company}, {g.toLowerCase()}, fiscal year ended {sel.fiscalYearEnd}</caption>
             <tbody>{data.schema.filter(x => x.group === g).map(x => <tr key={x.key}><th>{x.label}</th><td>{show(val(sel, x.key), x.kind)}</td><td className="mute">{x.formula ?? `XBRL ${sel.concepts[x.key] ?? 'not reported'}`}</td></tr>)}</tbody>

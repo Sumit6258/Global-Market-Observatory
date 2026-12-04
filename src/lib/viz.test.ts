@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FundCo, FundYear } from '../data'
-import { alignByOrdinal, bubblePoints, indexTo100, layerGroups, metricOf, nearestIndex, niceTicks, rangeIndices, rangeStart, weekBuckets, weekStart } from './viz'
+import { alignByOrdinal, bubblePoints, customSpan, indexTo100, layerGroups, measure, metricOf, nextInDirection, nearestIndex, niceTicks, rangeIndices, rangeStart, weekBuckets, weekStart } from './viz'
 
 const days = Array.from({ length: 800 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10))
 
@@ -84,4 +84,46 @@ describe('layer grouping', () => {
     expect(g[g.length - 1]).toEqual({ head: 'Not placed in the value chain', tickers: ['Z'] })
     expect(g.flatMap(x => x.tickers).sort()).toEqual(['A', 'Z'])
   })
+})
+
+describe('zoomed ranges kept in the address', () => {
+  const d = ['2026-01-01', '2026-01-02', '2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08']
+  it('maps a from_to range onto the observations inside it', () => { expect(customSpan(d, '2026-01-02_2026-01-07')).toEqual([1, 4]) })
+  it('snaps to the nearest observation when the dates fall on a weekend', () => { expect(customSpan(d, '2026-01-03_2026-01-08')).toEqual([2, 5]) })
+  it('rejects ranges that are malformed, empty or too short to draw', () => {
+    for (const bad of ['1Y', '', '2026-01-02', '2026-01-07_2026-01-02', '2027-01-01_2027-02-01', '2026-01-05_2026-01-06']) expect(customSpan(d, bad), bad).toBeNull()
+  })
+})
+describe('measuring a period', () => {
+  it('reports the change in either direction of selection', () => {
+    const a = measure(['2026-01-01', '2026-01-11'], [100, 110], 0, 1), b = measure(['2026-01-01', '2026-01-11'], [100, 110], 1, 0)
+    expect(a).toEqual(b); expect(a.change).toBeCloseTo(0.1); expect(a.diff).toBeCloseTo(10); expect(a.days).toBe(10)
+  })
+})
+describe('arrow-key movement', () => {
+  // rows of marks, like the filing timeline; a2b is a second filing on the same day as a2
+  const pts = [{ id: 'a1', x: 10, y: 0, row: 'a' }, { id: 'a2', x: 60, y: 0, row: 'a' }, { id: 'a2b', x: 60, y: 8, row: 'a' }, { id: 'a3', x: 200, y: 0, row: 'a' }, { id: 'b1', x: 12, y: 30, row: 'b' }, { id: 'b2', x: 130, y: 30, row: 'b' }, { id: 'c1', x: 70, y: 60, row: 'c' }]
+  it('moves along a row to the next mark in time, never into another row', () => {
+    expect(nextInDirection(pts, 'a1', 'right', true)).toBe('a2')
+    expect(nextInDirection(pts, 'a2', 'right', true)).toBe('a3')
+    expect(nextInDirection(pts, 'a3', 'left', true)).toBe('a2')
+    expect(nextInDirection(pts, 'b1', 'right', true)).toBe('b2')
+  })
+  it('goes down and up to the nearest row, landing on the mark closest in time', () => {
+    expect(nextInDirection(pts, 'a1', 'down', true)).toBe('b1')
+    expect(nextInDirection(pts, 'a3', 'down', true)).toBe('b2')
+    expect(nextInDirection(pts, 'b2', 'down', true)).toBe('c1')
+    expect(nextInDirection(pts, 'c1', 'up', true)).toBe('b1')
+  })
+  it('steps through filings stacked on the same day before leaving the row', () => {
+    expect(nextInDirection(pts, 'a2', 'down', true)).toBe('a2b')
+    expect(nextInDirection(pts, 'a2b', 'up', true)).toBe('a2')
+    expect(nextInDirection(pts, 'a2b', 'down', true)).toBe('b1')
+  })
+  it('stops at the edge instead of wrapping', () => { expect(nextInDirection(pts, 'a3', 'right', true)).toBeNull(); expect(nextInDirection(pts, 'a1', 'up', true)).toBeNull(); expect(nextInDirection(pts, 'c1', 'down', true)).toBeNull() })
+  it('picks the nearest in a free layout such as a scatter plot', () => {
+    const s = [{ id: 'p', x: 0, y: 0 }, { id: 'near', x: 20, y: 5 }, { id: 'far', x: 90, y: 0 }, { id: 'up', x: 3, y: -40 }]
+    expect(nextInDirection(s, 'p', 'right')).toBe('near'); expect(nextInDirection(s, 'p', 'up')).toBe('up'); expect(nextInDirection(s, 'near', 'left')).toBe('p')
+  })
+  it('falls back to the first mark if the current one is unknown', () => { expect(nextInDirection(pts, 'missing', 'right', true)).toBe('a1') })
 })

@@ -1,46 +1,109 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData, type CompaniesFile, type FundFile, type Profile } from '../data'
-import { companyPath, filterCompanies, show, uniq } from '../lib/statement'
+import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
+import { companyPath, filterCompanies, show } from '../lib/statement'
+import { SORT_KEYS, barPct, isNumericKey, nextDir, sortRows, type Row, type SortKey } from '../lib/directory'
+import { downloadText, toCsv } from '../lib/csv'
+import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
+import { useQueryParam, useSetParams, useTextParam } from '../lib/urlstate'
+
+const COLS: [SortKey, string][] = [['company', 'Company'], ['ticker', 'Ticker'], ['layer', 'Technology layer'], ['fy', 'Latest fiscal year'], ['revenue', 'Revenue'], ['growth', 'Revenue growth'], ['margin', 'Operating margin']]
+const layerOf = (ticker: string) => { const e = ENTITIES.find(x => x.research === ticker); return e ? (LAYERS.find(l => l.n === e.memberships[0].layer)?.name ?? '') : '' }
 
 export default function Companies() {
+  usePageTitle('Companies')
   const prof = useData<CompaniesFile>('companies.json')
   const fund = useData<FundFile>('fundamentals.json')
-  const [q, setQ] = useState('')
-  const [country, setCountry] = useState('All')
-  const [industry, setIndustry] = useState('All')
+  const [q, setQ] = useTextParam('q')
+  const setParams = useSetParams()
+  const [country, setCountry] = useQueryParam('country', 'All')
+  const [industry, setIndustry] = useQueryParam('industry', 'All')
+  const [layer, setLayer] = useQueryParam('layer', 'All')
+  const [sortQ] = useQueryParam('sort', 'company')
+  const [dirQ] = useQueryParam('dir', 'asc')
+  const [picked, setPicked] = useState<string[]>([])
+  const sort: SortKey = (SORT_KEYS as string[]).includes(sortQ) ? (sortQ as SortKey) : 'company'
+  const dir = dirQ === 'desc' ? 'desc' : 'asc'
   // Before the first profile refresh, the directory falls back to the fundamentals list.
   const list: Profile[] = prof.data?.companies ?? fund.data?.companies.map(c => ({ ticker: c.ticker, company: c.company, cik: c.cik, name: c.company, exchanges: [], industry: null, sic: null, website: null, fiscalYearEnd: null, country: null, state: null })) ?? []
   const opts = (k: 'country' | 'industry') => [...new Set(list.map(c => c[k]).filter((x): x is string => !!x))].sort()
-  const rows = filterCompanies(list, q, country, industry)
+  const all: Row[] = list.map(c => {
+    const f = fund.data?.companies.find(x => x.ticker === c.ticker)
+    return { ticker: c.ticker, company: c.company, industry: c.industry ?? '', layer: layerOf(c.ticker), fy: f?.fiscalYearEnd ?? null, revenue: f?.metrics.revenue ?? null, growth: f?.derived.revenueGrowth ?? null, margin: f?.derived.operatingMargin ?? null }
+  })
+  const keep = new Set(filterCompanies(list, q, country, industry).map(c => c.ticker))
+  const rows = sortRows(all.filter(r => keep.has(r.ticker) && (layer === 'All' || r.layer === layer)), sort, dir)
+  const maxRev = Math.max(0, ...all.map(r => r.revenue ?? 0)), maxMar = Math.max(0, ...all.map(r => Math.abs(r.margin ?? 0)))
+  const layers = [...new Set(all.map(r => r.layer).filter(Boolean))].sort()
+  const filtered = !!(q || country !== 'All' || industry !== 'All' || layer !== 'All')
+  const clear = () => { setQ(''); setParams({ q: null, country: null, industry: null, layer: null }) }
+  const toggle = (t: string) => setPicked(p => (p.includes(t) ? p.filter(x => x !== t) : p.length < 4 ? [...p, t] : p))
+  const exportCsv = () => downloadText(`companies-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([
+    ['Company', 'Ticker', 'Industry (SEC SIC)', 'Technology layer', 'Latest fiscal year end', 'Revenue (USD)', 'Revenue growth', 'Operating margin'],
+    ...rows.map(r => [r.company, r.ticker, r.industry, r.layer, r.fy, r.revenue, r.growth, r.margin]),
+  ]))
   const sel = (label: string, value: string, set: (v: string) => void, options: string[]) => (
     <label>{label}<select value={value} onChange={e => set(e.target.value)}><option>All</option>{options.map(o => <option key={o}>{o}</option>)}</select></label>
   )
+  const waiting = !list.length && (prof.loading || fund.loading)
   return (
     <section className="first">
       <nav aria-label="Breadcrumb" className="crumbs"><Link to="/technology">Technology and AI</Link> / Companies</nav>
       <h1>Companies</h1>
       <p className="lede">Research pages built from SEC filings: annual statements, history, and corporate disclosures. No prices, because no licensed price source is connected.</p>
-      {!list.length ? <p className="mute">{prof.loading || fund.loading ? 'Loading.' : 'The directory appears after the first successful data refresh.'}</p> : (
+      {waiting ? <Loading h={420} label="Loading companies" /> : !list.length ? <Failed what="The company directory" error={prof.error ?? fund.error} onRetry={() => { prof.reload(); fund.reload() }} /> : (
         <>
           <div className="filters">
             <label>Search<input type="search" value={q} placeholder="Name or ticker" onChange={e => setQ(e.target.value)} /></label>
+            {sel('Technology layer', layer, setLayer, layers)}
             {sel('Country', country, setCountry, opts('country'))}
             {sel('Industry', industry, setIndustry, opts('industry'))}
           </div>
-          <p className="note">{rows.length} of {list.length} companies.</p>
-          <div className="tbl">
-            <table>
-              <thead><tr><th>Company</th><th>Ticker</th><th>Exchange</th><th>Country</th><th>Industry</th><th>Latest fiscal year</th><th>Revenue</th></tr></thead>
+          <div className="toolbar">
+            <span className="note" role="status">{rows.length} of {list.length} companies, sorted by {COLS.find(c => c[0] === sort)?.[1].toLowerCase()} {dir === 'asc' ? (isNumericKey(sort) ? 'smallest first' : 'A to Z') : (isNumericKey(sort) ? 'largest first' : 'Z to A')}.</span>
+            {filtered && <button className="tool" onClick={clear}>Clear filters</button>}
+            <button className="tool" onClick={exportCsv}>Download CSV</button>
+            <CopyLink />
+          </div>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Companies">
+            <table className="dir">
+              <caption className="sr-only">Companies. Each column heading is a button that sorts the table.</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><span className="sr-only">Compare</span></th>
+                  {COLS.map(([k, label]) => (
+                    <th key={k} scope="col" aria-sort={sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={isNumericKey(k) ? 'dnum' : undefined}>
+                      <button className="sortbtn" onClick={() => { const d = nextDir(sort, dir, k); setParams({ sort: k === 'company' ? null : k, dir: d === 'asc' ? null : d }) }}>{label}<span aria-hidden="true" className="arrow">{sort === k ? (dir === 'asc' ? '▲' : '▼') : '↕'}</span></button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
               <tbody>
-                {rows.map(c => {
-                  const f = fund.data?.companies.find(x => x.ticker === c.ticker)
-                  return <tr key={c.ticker}><td><Link to={companyPath(c.ticker)}>{c.company}</Link></td><td>{c.ticker}</td><td>{uniq(c.exchanges).join(', ') || 'n/a'}</td><td>{c.country ?? 'n/a'}</td><td>{c.industry ?? 'n/a'}</td><td>{f?.fiscalYearEnd ?? 'n/a'}</td><td>{show(f?.metrics.revenue, 'usd')}</td></tr>
-                })}
+                {rows.map(r => (
+                  <tr key={r.ticker} className={picked.includes(r.ticker) ? 'pick' : undefined}>
+                    <td><label className="cb"><input type="checkbox" aria-label={`Compare ${r.company}`} checked={picked.includes(r.ticker)} disabled={!picked.includes(r.ticker) && picked.length >= 4} onChange={() => toggle(r.ticker)} /></label></td>
+                    <th scope="row"><Link to={companyPath(r.ticker)}>{r.company}</Link></th>
+                    <td>{r.ticker}</td>
+                    <td>{r.layer || <span className="mute">Not placed</span>}</td>
+                    <td className="nw">{r.fy ?? 'n/a'}</td>
+                    <td className="dnum"><span className="dval">{show(r.revenue, 'usd')}</span><span className="dbar" aria-hidden="true"><i style={{ width: `${barPct(r.revenue, maxRev)}%` }} /></span></td>
+                    <td className="dnum"><span className={r.growth === null ? 'mute' : r.growth >= 0 ? 'up' : 'dn'}>{show(r.growth, 'pct')}</span></td>
+                    <td className="dnum"><span className="dval">{show(r.margin, 'pct')}</span><span className="dbar dv" aria-hidden="true">{r.margin !== null && <i className={r.margin < 0 ? 'dn' : 'up'} style={{ width: `${barPct(r.margin, maxMar) / 2}%` }} />}</span></td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-          {!rows.length && <p>No company matches. <button onClick={() => { setQ(''); setCountry('All'); setIndustry('All') }}>Clear filters</button></p>}
+          {!rows.length && <p>No company matches. <button className="tool" onClick={clear}>Clear filters</button></p>}
+          <p className="note">Revenue is the latest annual 10-K figure. Bars are drawn to scale against all 21 companies, and a company with no figure shows n/a and no bar. Technology layer is the company’s primary layer in the <Link to="/technology-ecosystem">ecosystem registry</Link>.</p>
+          {picked.length > 0 && (
+            <div className="cmpbar" role="region" aria-label="Comparison selection">
+              <span><b>{picked.length}</b> selected: {picked.join(', ')}</span>
+              <Link className="go" to={`/compare?c=${picked.join(',')}`}>Compare {picked.length === 1 ? 'in detail' : `these ${picked.length}`}</Link>
+              <button className="tool" onClick={() => setPicked([])}>Clear</button>
+            </div>
+          )}
         </>
       )}
     </section>

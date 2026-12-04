@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { STALE_AFTER, type Status } from './config'
 
 // DEMO is a compile-time constant (vite.config.ts). Synthetic figures exist only in builds made with VITE_DEMO=1.
@@ -17,14 +17,17 @@ export interface FundFile { retrievedAt: string; schema: FundMetric[]; unmapped:
 
 export function useData<T>(name: string) {
   const [s, set] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true })
+  const [n, setN] = useState(0)
   useEffect(() => {
     let on = true
+    if (n > 0) set(p => ({ data: p.data, loading: true }))
     fetch(`${import.meta.env.BASE_URL}data/${name}`, { cache: 'no-cache' })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
-      .then(d => on && set({ data: d as T, loading: false }), e => on && set({ error: String(e), loading: false }))
+      .then(d => on && set({ data: d as T, loading: false }), e => on && set(p => ({ data: p.data, error: String(e), loading: false })))
     return () => { on = false }
-  }, [name])
-  return s
+  }, [name, n])
+  const reload = useCallback(() => setN(x => x + 1), [])
+  return { ...s, reload }
 }
 export const useStatus = () => useData<StatusFile>('meta/status.json').data
 

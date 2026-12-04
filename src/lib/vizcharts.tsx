@@ -1,8 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
 import type { Filing, FundCo } from '../data'
-import { RANGES, bubblePoints, formGroup, layerGroups, nearestIndex, niceTicks, rangeIndices, weekBuckets, type Range } from './viz'
+import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot } from './viz'
+import { downloadText, toCsv } from './csv'
+import { CopyLink } from './page'
+import { useQueryParam } from './urlstate'
 import { show } from './statement'
 
 // Charts are drawn at the real pixel width of their container, so text stays readable on a phone.
@@ -29,57 +32,104 @@ export function useNarrow(px = 900) {
 const dfmt = (t: number, long: boolean) => new Date(t).toLocaleDateString('en-GB', long ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const full = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
+const signed = (v: number, d = 2) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`
+const ARROWS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+
 export function TimeChart({ dates, values, label, unit, decimals = 2 }: { dates: string[]; values: number[]; label: string; unit: string; decimals?: number }) {
   const [box, w] = useWidth()
-  const [range, setRange] = useState<Range>('1Y')
+  const hint = useId()
+  // The range, including a zoomed period, is kept in the address: r=6M or r=2026-03-02_2026-05-04.
+  const [rq, setRq] = useQueryParam('r', '1Y')
   const [hover, setHover] = useState<number | null>(null)
-  const idx = useMemo(() => rangeIndices(dates, range), [dates, range])
+  const [sel, setSel] = useState<[number, number] | null>(null)
+  const drag = useRef<number | null>(null)
+  const span = useMemo(() => customSpan(dates, rq), [dates, rq])
+  const range: Range = (RANGES as string[]).includes(rq) ? (rq as Range) : '1Y'
+  const idx = useMemo(() => (span ? dates.map((_, i) => i).slice(span[0], span[1] + 1) : rangeIndices(dates, range)), [dates, range, span])
   const h = w < 520 ? 240 : 320
   const m = { l: 58, r: 14, t: 14, b: 28 }
   const pw = w - m.l - m.r, ph = h - m.t - m.b
   if (!idx.length) return null
   const xs = idx.map(i => Date.parse(`${dates[i]}T00:00:00Z`)), ys = idx.map(i => values[i])
-  const t0 = xs[0], t1 = xs[xs.length - 1]
+  const t0 = xs[0], t1 = xs[xs.length - 1], last = ys.length - 1
   const { ticks, lo, hi } = niceTicks(Math.min(...ys), Math.max(...ys), 4)
   const X = (t: number) => m.l + (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * pw)
   const Y = (v: number) => m.t + ((hi - v) / (hi - lo)) * ph
   const line = ys.map((v, k) => `${k ? 'L' : 'M'}${X(xs[k]).toFixed(1)},${Y(v).toFixed(1)}`).join('')
-  const cur = hover ?? ys.length - 1
+  const cur = Math.min(hover ?? last, last)
   const hiI = ys.indexOf(Math.max(...ys)), loI = ys.indexOf(Math.min(...ys))
   const long = t1 - t0 > 400 * 864e5
   const xt = [0, 1, 2, 3, 4].map(k => t0 + ((t1 - t0) * k) / 4)
-  const move = (e: React.PointerEvent<SVGRectElement>) => { const r = e.currentTarget.getBoundingClientRect(); setHover(nearestIndex(xs, t0 + ((e.clientX - r.left) / r.width) * (t1 - t0))) }
+  const selOk = !!sel && sel[0] <= last && sel[1] <= last && sel[0] !== sel[1]
+  const sa = selOk ? Math.min(sel![0], sel![1]) : 0, sb = selOk ? Math.max(sel![0], sel![1]) : 0
+  const mz = selOk ? measure(dates, values, idx[sa], idx[sb]) : null
+  const at = (e: React.PointerEvent<SVGRectElement>) => { const r = e.currentTarget.getBoundingClientRect(); return nearestIndex(xs, t0 + ((e.clientX - r.left) / r.width) * (t1 - t0)) }
+  const down = (e: React.PointerEvent<SVGRectElement>) => { const k = at(e); drag.current = k; setSel([k, k]); setHover(k); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* not capturable */ } }
+  const move = (e: React.PointerEvent<SVGRectElement>) => { const k = at(e); setHover(k); if (drag.current !== null) setSel([drag.current, k]) }
+  const up = (e: React.PointerEvent<SVGRectElement>) => { if (drag.current === null) return; const a = drag.current; drag.current = null; const k = at(e); setSel(Math.abs(k - a) < 2 ? null : [a, k]) }
+  const pick = (r: Range) => { setRq(r); setSel(null); setHover(null) }
+  const zoomIn = () => { if (!mz) return; setRq(`${mz.from}_${mz.to}`); setSel(null); setHover(null) }
   const key = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') setHover(Math.max(0, cur - 1)); else if (e.key === 'ArrowRight') setHover(Math.min(ys.length - 1, cur + 1))
-    else if (e.key === 'Home') setHover(0); else if (e.key === 'End') setHover(ys.length - 1); else if (e.key === 'Escape') setHover(null); else return
+    const go = (n: number) => { const c = Math.min(last, Math.max(0, n)); setHover(c); return c }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const c = go(cur + (e.key === 'ArrowLeft' ? -1 : 1)); if (e.shiftKey) setSel(s => [s && s[0] <= last ? s[0] : cur, c]) }
+    else if (e.key === 'Home') go(0); else if (e.key === 'End') go(last)
+    else if (e.key === 'Enter') { if (!selOk) return; zoomIn() }
+    else if (e.key === 'Escape') { if (sel) setSel(null); else setHover(null) }
+    else return
     e.preventDefault()
   }
+  const exportCsv = () => downloadText(`usd-inr_${dates[idx[0]]}_to_${dates[idx[last]]}.csv`, toCsv([['Date', `${label} (${unit})`], ...idx.map(i => [dates[i], values[i]])]))
   const tx = X(xs[cur]), flip = tx > w - 170
   return (
     <div className="tchart" ref={box}>
-      <div className="seg" role="group" aria-label="Time range">{RANGES.map(r => <button key={r} aria-pressed={range === r} onClick={() => { setRange(r); setHover(null) }}>{r}</button>)}</div>
-      <svg width={w} height={h} role="img" tabIndex={0} aria-label={`${label}, ${dates[idx[0]]} to ${dates[idx[idx.length - 1]]}. Use the arrow keys to read values.`} onKeyDown={key} onBlur={() => setHover(null)}>
+      <div className="seg" role="group" aria-label="Time range">{RANGES.map(r => <button key={r} aria-pressed={!span && range === r} onClick={() => pick(r)}>{r}</button>)}</div>
+      {span && <span className="zoomed">Zoomed to {full(dates[idx[0]])} to {full(dates[idx[last]])} <button className="tool" onClick={() => pick('1Y')}>Reset zoom</button></span>}
+      <svg width={w} height={h} role="img" tabIndex={0} aria-describedby={hint} aria-label={`${label}, ${dates[idx[0]]} to ${dates[idx[last]]}. Use the arrow keys to read values.`} onKeyDown={key} onBlur={() => setHover(null)}>
         {ticks.map(t => <g key={t}><line x1={m.l} x2={w - m.r} y1={Y(t)} y2={Y(t)} className="grid" /><text x={m.l - 8} y={Y(t) + 4} textAnchor="end" className="ax">{t.toFixed(decimals > 2 ? 1 : decimals)}</text></g>)}
         {xt.map((t, k) => <text key={k} x={Math.min(Math.max(X(t), m.l + 18), w - m.r - 18)} y={h - 8} textAnchor="middle" className="ax">{dfmt(t, long)}</text>)}
+        {selOk && <rect x={X(xs[sa])} y={m.t} width={Math.max(1, X(xs[sb]) - X(xs[sa]))} height={ph} className="selband" />}
         <path d={`${line}L${X(t1)},${m.t + ph}L${X(t0)},${m.t + ph}Z`} className="area" />
         <path d={line} className="ln" />
         <circle cx={X(xs[hiI])} cy={Y(ys[hiI])} r="3.5" className="dotx" /><circle cx={X(xs[loI])} cy={Y(ys[loI])} r="3.5" className="dotx" />
-        {hover !== null && <g><line x1={tx} x2={tx} y1={m.t} y2={m.t + ph} className="cross" /><circle cx={tx} cy={Y(ys[cur])} r="5" className="dot" />
+        {selOk && [sa, sb].map(k => <circle key={k} cx={X(xs[k])} cy={Y(ys[k])} r="4.5" className="dot" />)}
+        {hover !== null && !(drag.current !== null) && <g><line x1={tx} x2={tx} y1={m.t} y2={m.t + ph} className="cross" /><circle cx={tx} cy={Y(ys[cur])} r="5" className="dot" />
           <g transform={`translate(${flip ? tx - 156 : tx + 10},${m.t + 6})`}><rect width="146" height="40" className="tip" /><text x="8" y="16" className="tipt">{full(dates[idx[cur]])}</text><text x="8" y="33" className="tipv">{ys[cur].toFixed(decimals)} {unit}</text></g></g>}
-        <rect x={m.l} y={m.t} width={pw} height={ph} fill="transparent" style={{ touchAction: 'pan-y' }} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} />
+        <rect x={m.l} y={m.t} width={pw} height={ph} fill="transparent" style={{ touchAction: 'pan-y', cursor: 'crosshair', userSelect: 'none' }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null }} onPointerLeave={() => { if (drag.current === null) setHover(null) }} />
       </svg>
-      <p className="readout" role="status" aria-live="polite">{full(dates[idx[cur]])}: {ys[cur].toFixed(decimals)} {unit}. Range {dates[idx[0]]} to {dates[idx[idx.length - 1]]}: {((ys[ys.length - 1] / ys[0] - 1) * 100).toFixed(2)}% change, high {ys[hiI].toFixed(decimals)} ({full(dates[idx[hiI]])}), low {ys[loI].toFixed(decimals)} ({full(dates[idx[loI]])}).</p>
+      {mz ? (
+        <p className="readout" role="status" aria-live="polite">Selected {full(mz.from)} to {full(mz.to)}: {mz.v0.toFixed(decimals)} to {mz.v1.toFixed(decimals)} {unit}, {signed(mz.change * 100)}% ({signed(mz.diff, decimals)} {unit}) over {mz.days} days.</p>
+      ) : (
+        <p className="readout" role="status" aria-live="polite">{full(dates[idx[cur]])}: {ys[cur].toFixed(decimals)} {unit}. Range {dates[idx[0]]} to {dates[idx[last]]}: {((ys[last] / ys[0] - 1) * 100).toFixed(2)}% change, high {ys[hiI].toFixed(decimals)} ({full(dates[idx[hiI]])}), low {ys[loI].toFixed(decimals)} ({full(dates[idx[loI]])}).</p>
+      )}
+      <div className="toolbar">
+        {selOk && <><button className="tool" onClick={zoomIn}>Zoom to selection</button><button className="tool" onClick={() => setSel(null)}>Clear selection</button></>}
+        <button className="tool" onClick={exportCsv}>Download CSV</button>
+        <CopyLink />
+      </div>
+      <p className="note" id={hint}>Drag across the chart to measure a period, then zoom in. With the keyboard, the arrow keys read values, Shift with an arrow selects a period, Enter zooms and Escape clears.</p>
     </div>
   )
 }
 
 export function ActivityBars({ events, from, to, picked, onPick }: { events: { filed: string; form: string }[]; from: string; to: string; picked?: string | null; onPick?: (week: string | null) => void }) {
   const [box, w] = useWidth()
+  const [fi, setFi] = useState<number | null>(null)
+  const refs = useRef<(SVGGElement | null)[]>([])
   const weeks = weekBuckets(events, from, to)
   const max = Math.max(1, ...weeks.map(b => b.total))
   const h = 150, m = { l: 26, r: 6, t: 10, b: 24 }
   const bw = (w - m.l - m.r) / weeks.length, ph = h - m.t - m.b
   const Y = (n: number) => m.t + ph - (n / max) * ph
+  const tab = Math.min(fi ?? weeks.length - 1, weeks.length - 1)
+  const toggle = (week: string) => onPick?.(picked === week ? null : week)
+  // One tab stop for all the bars. The arrow keys move between weeks.
+  const kb = (e: React.KeyboardEvent, i: number) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(weeks[i].week); return }
+    const n = e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowRight' ? i + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? weeks.length - 1 : null
+    if (n === null) return
+    e.preventDefault()
+    const c = Math.min(weeks.length - 1, Math.max(0, n)); setFi(c); refs.current[c]?.focus()
+  }
   return (
     <div className="abars" ref={box}>
       <svg width={w} height={h} role="group" aria-label="Filings per week, stacked by form type">
@@ -87,9 +137,9 @@ export function ActivityBars({ events, from, to, picked, onPick }: { events: { f
         {weeks.map((b, i) => {
           let acc = 0
           return (
-            <g key={b.week} className={`wk${picked === b.week ? ' on' : ''}`} role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined} aria-pressed={onPick ? picked === b.week : undefined}
+            <g key={b.week} ref={el => { refs.current[i] = el }} className={`wk${picked === b.week ? ' on' : ''}`} role={onPick ? 'button' : undefined} tabIndex={onPick ? (i === tab ? 0 : -1) : undefined} aria-pressed={onPick ? picked === b.week : undefined}
               aria-label={`Week of ${full(b.week)}: ${b.total} filings (${b['8-K']} 8-K, ${b['10-Q']} 10-Q, ${b['10-K']} 10-K)`}
-              onClick={() => onPick?.(picked === b.week ? null : b.week)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(picked === b.week ? null : b.week) } }}>
+              onClick={() => toggle(b.week)} onFocus={() => setFi(i)} onKeyDown={e => kb(e, i)}>
               <title>{`Week of ${full(b.week)}: ${b.total} filings`}</title>
               <rect x={m.l + i * bw} y={m.t} width={bw} height={ph} className="hit" />
               {(['8-K', '10-Q', '10-K'] as const).map(k => { const y0 = Y(acc + b[k]); const hh = (b[k] / max) * ph; acc += b[k]; return b[k] ? <rect key={k} x={m.l + i * bw + bw * 0.15} y={y0} width={bw * 0.7} height={hh} className={`f${k.replace('-', '')}`} /> : null })}
@@ -98,7 +148,7 @@ export function ActivityBars({ events, from, to, picked, onPick }: { events: { f
         })}
         {weeks.map((b, i) => (i % Math.ceil(weeks.length / 5) === 0 ? <text key={b.week} x={m.l + i * bw + bw / 2} y={h - 6} textAnchor="middle" className="ax">{dfmt(Date.parse(`${b.week}T00:00:00Z`), false)}</text> : null))}
       </svg>
-      <p className="keyrow"><span><i className="sw f8K" /> 8-K</span><span><i className="sw f10Q" /> 10-Q</span><span><i className="sw f10K" /> 10-K</span><span className="mute">Amendments count with their form. Bars show filings per week.</span></p>
+      <p className="keyrow"><span><i className="sw f8K" /> 8-K</span><span><i className="sw f10Q" /> 10-Q</span><span><i className="sw f10K" /> 10-K</span><span className="mute">Amendments count with their form. Bars show filings per week.{onPick ? ' Tab into the bars, then use the left and right arrow keys.' : ''}</span></p>
     </div>
   )
 }
@@ -108,6 +158,9 @@ export { evKey }
 
 export function FilingTimeline({ events, visible, selectedKey, onSelect, group, from, to }: { events: Filing[]; visible: (e: Filing) => boolean; selectedKey?: string | null; onSelect: (e: Filing) => void; group: 'company' | 'layer'; from: string; to: string }) {
   const [box, w] = useWidth()
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [info, setInfo] = useState('')
   const tickers = [...new Set(events.map(e => e.ticker))].sort()
   const layerOf = (t: string) => ENTITIES.find(x => x.research === t)?.memberships[0].layer ?? 0
   const groups = group === 'layer' ? layerGroups(tickers, layerOf, LAYERS) : [{ head: '', tickers }]
@@ -124,22 +177,36 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
   const perDay = new Map<string, number>()
   for (const e of events) perDay.set(`${e.ticker}|${e.filed}`, (perDay.get(`${e.ticker}|${e.filed}`) ?? 0) + 1)
   const seen = new Map<string, number>()
+  const marks = events.flatMap(e => {
+    const row = rows.find(r => r.ticker === e.ticker)
+    if (!row) return []
+    const day = `${e.ticker}|${e.filed}`; const n = seen.get(day) ?? 0; seen.set(day, n + 1)
+    return [{ e, key: evKey(e), cx: X(Date.parse(`${e.filed}T12:00:00Z`)), cy: row.y + RH / 2 + (n - ((perDay.get(day) ?? 1) - 1) / 2) * 8, label: `${e.company} filed Form ${e.form} on ${full(e.filed)}` }]
+  })
+  const spots: Spot[] = marks.map(m => ({ id: m.key, x: m.cx, y: m.cy, row: m.e.ticker }))
+  const first = [...marks].sort((a, b) => a.cy - b.cy || a.cx - b.cx)[0]?.key
+  const tabId = marks.some(m => m.key === focusId) ? focusId : marks.some(m => m.key === selectedKey) ? selectedKey : first
+  const go = (id: string) => { setFocusId(id); svgRef.current?.querySelector<SVGGElement>(`[data-id="${CSS.escape(id)}"]`)?.focus() }
+  // One tab stop for the whole timeline. Arrow keys move between filings, Home and End jump to the ends of a row.
+  const kb = (ev: React.KeyboardEvent, m: (typeof marks)[number]) => {
+    if (ev.key in ARROWS) { ev.preventDefault(); const n = nextInDirection(spots, m.key, ARROWS[ev.key], true); if (n) go(n) }
+    else if (ev.key === 'Home' || ev.key === 'End') { ev.preventDefault(); const row = marks.filter(x => x.e.ticker === m.e.ticker).sort((a, b) => a.cx - b.cx); go((ev.key === 'Home' ? row[0] : row[row.length - 1]).key) }
+    else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.e) }
+    else if (ev.key === 'Escape' && selectedKey === m.key) { ev.preventDefault(); onSelect(m.e) }
+  }
   return (
     <div className="timeline" ref={box}>
-      <svg width={w} height={h} role="group" aria-label="Filing timeline: one row per company, one marker per filing">
+      <svg ref={svgRef} width={w} height={h} role="group" aria-label="Filing timeline: one row per company, one marker per filing. Use the arrow keys to move between filings.">
         {weeksT.map(t => <g key={t}><line x1={X(t)} x2={X(t)} y1={T - 6} y2={h - 6} className="grid" /><text x={X(t)} y={14} textAnchor="middle" className="ax">{dfmt(t, false)}</text></g>)}
         {rows.map((r, i) => r.head ? <text key={i} x={4} y={r.y + 15} className="lh">{r.head}</text> : <g key={i}><line x1={L} x2={w - R} y1={r.y + RH / 2} y2={r.y + RH / 2} className="row" /><text x={L - 8} y={r.y + RH / 2 + 4} textAnchor="end" className="tk">{r.ticker}</text></g>)}
-        {events.map(e => {
-          const row = rows.find(r => r.ticker === e.ticker)
-          if (!row) return null
-          const day = `${e.ticker}|${e.filed}`; const n = seen.get(day) ?? 0; seen.set(day, n + 1)
-          const cx = X(Date.parse(`${e.filed}T12:00:00Z`)), cy = row.y + RH / 2 + (n - ((perDay.get(day) ?? 1) - 1) / 2) * 8
-          const g = formGroup(e.form), amend = e.form.endsWith('/A'), on = evKey(e) === selectedKey
+        {marks.map(mk => {
+          const { e, cx, cy } = mk
+          const g = formGroup(e.form), amend = e.form.endsWith('/A'), on = mk.key === selectedKey
           const cls = `mk ${g === '8-K' ? 'k8' : g === '10-Q' ? 'kq' : 'kk'}${amend ? ' am' : ''}${visible(e) ? '' : ' dim'}${on ? ' sel' : ''}`
-          const label = `${e.company} filed Form ${e.form} on ${full(e.filed)}`
           return (
-            <g key={evKey(e)} className={cls} role="button" tabIndex={0} aria-label={label} aria-pressed={on} onClick={() => onSelect(e)} onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(e) } }}>
-              <title>{label}</title>
+            <g key={mk.key} data-id={mk.key} className={cls} role="button" tabIndex={mk.key === tabId ? 0 : -1} aria-label={mk.label} aria-pressed={on}
+              onClick={() => { setFocusId(mk.key); onSelect(e) }} onFocus={() => { setFocusId(mk.key); setInfo(mk.label) }} onBlur={() => setInfo('')} onKeyDown={ev => kb(ev, mk)}>
+              <title>{mk.label}</title>
               <circle cx={cx} cy={cy} r="11" className="hit" />
               {g === '8-K' ? <circle cx={cx} cy={cy} r="4.6" className="shape" /> : g === '10-Q' ? <rect x={cx - 4.4} y={cy - 4.4} width="8.8" height="8.8" className="shape" /> : <path d={`M${cx},${cy - 7}L${cx + 7},${cy}L${cx},${cy + 7}L${cx - 7},${cy}Z`} className="shape" />}
               {on && <circle cx={cx} cy={cy} r="10" className="ring" />}
@@ -147,6 +214,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
           )
         })}
       </svg>
+      <p className="focusline" aria-hidden="true">{info || 'Tab into the timeline, then use the arrow keys to move between filings.'}</p>
       <p className="keyrow"><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8" /></svg> 8-K current report</span><span><svg width="14" height="14"><rect x="2.6" y="2.6" width="8.8" height="8.8" className="shape kq" /></svg> 10-Q quarterly</span><span><svg width="16" height="16"><path d="M8 1L15 8L8 15L1 8Z" className="shape kk" /></svg> 10-K annual</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8 am" /></svg> hollow means an amendment</span></p>
     </div>
   )
@@ -157,9 +225,13 @@ const MET: [string, string][] = [['revenueGrowth', 'Revenue growth'], ['operatin
 export function FundamentalsMap({ companies }: { companies: FundCo[] }) {
   const [box, w] = useWidth()
   const nav = useNavigate()
-  const [xk, setX] = useState('revenueGrowth')
-  const [yk, setY] = useState('operatingMargin')
+  const svgRef = useRef<SVGSVGElement>(null)
+  // The two measures live in the address, so a view can be shared or reopened.
+  const [xq, setX] = useQueryParam('x', 'revenueGrowth')
+  const [yq, setY] = useQueryParam('y', 'operatingMargin')
+  const xk = MET.some(k => k[0] === xq) ? xq : 'revenueGrowth', yk = MET.some(k => k[0] === yq) ? yq : 'operatingMargin'
   const [hov, setHov] = useState<string | null>(null)
+  const [focusT, setFocusT] = useState<string | null>(null)
   const { plotted, skipped } = useMemo(() => bubblePoints(companies, xk, yk), [companies, xk, yk])
   const h = w < 520 ? 320 : 400, m = { l: 56, r: 18, t: 14, b: 40 }
   if (!plotted.length) return <p className="mute">Nothing can be plotted for this pair of measures.</p>
@@ -185,26 +257,41 @@ export function FundamentalsMap({ companies }: { companies: FundCo[] }) {
   const tick = (ticks: number[]) => (v: number) => `${v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(ticks.every(t => Number.isInteger(Math.round(t * 1e6) / 1e4)) ? 0 : 1)}%`
   const fx = tick(xd.ticks), fy = tick(yd.ticks)
   const hv = bubbles.find(b => b.ticker === hov)
+  const spots: Spot[] = bubbles.map(b => ({ id: b.ticker, x: b.cx, y: b.cy }))
+  const tabT = bubbles.some(b => b.ticker === focusT) ? focusT : bubbles[0].ticker
+  const go = (t: string) => { setFocusT(t); svgRef.current?.querySelector<SVGGElement>(`[data-t="${t}"]`)?.focus() }
+  // One tab stop for the whole map. Arrow keys move to the nearest bubble in that direction.
+  const kb = (e: React.KeyboardEvent, t: string) => {
+    if (e.key in ARROWS) { e.preventDefault(); const n = nextInDirection(spots, t, ARROWS[e.key]); if (n) go(n) }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const s = [...spots].sort((a, b) => a.x - b.x); go((e.key === 'Home' ? s[0] : s[s.length - 1]).id) }
+    else if (e.key === 'Enter') nav(`/company/${t}`)
+  }
+  const exportCsv = () => downloadText(`fundamentals-map_${xk}_vs_${yk}.csv`, toCsv([
+    ['Ticker', 'Company', `${name(xk)} (fraction, 0.25 = 25%)`, `${name(yk)} (fraction, 0.25 = 25%)`, 'Revenue (USD)', 'Fiscal year end'],
+    ...plotted.map(p => [p.ticker, p.company, p.x, p.y, p.revenue, p.fy]),
+  ]))
   const sel = (label: string, v: string, on: (s: string) => void) => <label>{label}<select value={v} onChange={e => on(e.target.value)}>{MET.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
   return (
     <div className="fmap" ref={box}>
       <div className="filters">{sel('Horizontal axis', xk, setX)}{sel('Vertical axis', yk, setY)}</div>
-      <svg width={w} height={h} role="group" aria-label={`Fundamentals map: ${name(xk)} against ${name(yk)}, one bubble per company, sized by annual revenue`}>
+      <svg ref={svgRef} width={w} height={h} role="group" aria-label={`Fundamentals map: ${name(xk)} against ${name(yk)}, one bubble per company, sized by annual revenue. Use the arrow keys to move between companies.`}>
         {xd.ticks.map(t => <g key={`x${t}`}><line x1={X(t)} x2={X(t)} y1={m.t} y2={h - m.b} className={t === 0 ? 'zero' : 'grid'} /><text x={X(t)} y={h - m.b + 15} textAnchor="middle" className="ax">{fx(t)}</text></g>)}
         {yd.ticks.map(t => <g key={`y${t}`}><line x1={m.l} x2={w - m.r} y1={Y(t)} y2={Y(t)} className={t === 0 ? 'zero' : 'grid'} /><text x={m.l - 6} y={Y(t) + 4} textAnchor="end" className="ax">{fy(t)}</text></g>)}
         <text x={(m.l + w - m.r) / 2} y={h - 4} textAnchor="middle" className="axt">{name(xk)}</text>
         <text transform={`translate(13,${(m.t + h - m.b) / 2}) rotate(-90)`} textAnchor="middle" className="axt">{name(yk)}</text>
-        {[...bubbles].sort((a, c) => (a.ticker === hov ? 1 : 0) - (c.ticker === hov ? 1 : 0)).map(b => (
-          <g key={b.ticker} className={`bub${hov === b.ticker ? ' on' : ''}`} role="link" tabIndex={0} aria-label={`${b.company}: ${name(xk)} ${show(b.x, 'pct')}, ${name(yk)} ${show(b.y, 'pct')}, revenue ${show(b.revenue, 'usd')}. Open company research.`}
-            onMouseEnter={() => setHov(b.ticker)} onMouseLeave={() => setHov(null)} onFocus={() => setHov(b.ticker)} onBlur={() => setHov(null)}
-            onClick={() => nav(`/company/${b.ticker}`)} onKeyDown={e => { if (e.key === 'Enter') nav(`/company/${b.ticker}`) }}>
+        {bubbles.map(b => (
+          <g key={b.ticker} data-t={b.ticker} className={`bub${hov === b.ticker ? ' on' : ''}`} role="link" tabIndex={b.ticker === tabT ? 0 : -1} aria-label={`${b.company}: ${name(xk)} ${show(b.x, 'pct')}, ${name(yk)} ${show(b.y, 'pct')}, revenue ${show(b.revenue, 'usd')}. Open company research.`}
+            onMouseEnter={() => setHov(b.ticker)} onMouseLeave={() => setHov(null)} onFocus={() => { setHov(b.ticker); setFocusT(b.ticker) }} onBlur={() => setHov(null)}
+            onClick={() => nav(`/company/${b.ticker}`)} onKeyDown={e => kb(e, b.ticker)}>
             <circle cx={b.cx} cy={b.cy} r={b.r} className="b" />
           </g>
         ))}
+        {hv && <circle cx={hv.cx} cy={hv.cy} r={hv.r} className="b top" pointerEvents="none" />}
         {bubbles.map(b => { const l = labels.get(b.ticker) ?? (hov === b.ticker ? { x: b.cx + b.r + 3, y: b.cy + 4, a: 'start' as const } : null); return l ? <text key={b.ticker} x={l.x} y={l.y} textAnchor={l.a} className="bl">{b.ticker}</text> : null })}
         {hv && <g transform={`translate(${Math.min(hv.cx + 12, w - 190)},${Math.max(hv.cy - 52, 6)})`} pointerEvents="none"><rect width="178" height="72" className="tip" /><text x="8" y="16" className="tipt">{hv.company}</text><text x="8" y="32" className="tipv">{name(xk)} {show(hv.x, 'pct')}</text><text x="8" y="47" className="tipv">{name(yk)} {show(hv.y, 'pct')}</text><text x="8" y="63" className="tipv">Revenue {show(hv.revenue, 'usd')}</text></g>}
       </svg>
-      <p className="note">Each bubble is one company, with area in proportion to annual revenue. Figures are from each company’s latest 10-K, and fiscal years end on different dates. This is a view of filings, not of prices. Select a bubble to open its research page.{skipped.length ? ` Not plotted for lack of a figure: ${skipped.map(s => s.ticker).join(', ')}.` : ''}</p>
+      <div className="toolbar"><button className="tool" onClick={exportCsv}>Download CSV</button><CopyLink /></div>
+      <p className="note">Each bubble is one company, with area in proportion to annual revenue. Figures are from each company’s latest 10-K, and fiscal years end on different dates. This is a view of filings, not of prices. Select a bubble to open its research page, or Tab to the map and use the arrow keys.{skipped.length ? ` Not plotted for lack of a figure: ${skipped.map(s => s.ticker).join(', ')}.` : ''}</p>
     </div>
   )
 }

@@ -39,15 +39,26 @@ See the Methodology page. Next: SEC fundamentals with strict period validation, 
 | Technology value chain: seven layers, sub-industry lanes, company nodes, evidence-styled relationship lines, layer rails | Implemented and browser-tested |
 | Technology page layer overview (entry point to the ecosystem) | Implemented and browser-tested |
 | Industry exploration: treemap of registry coverage, with a bar list on mobile | Implemented and browser-tested |
-| USD/INR chart: six time ranges, crosshair, keyboard reading, high and low marked, range change | Implemented and browser-tested |
+| USD/INR chart: six time ranges, crosshair, drag to measure a period and zoom in, keyboard reading, high and low marked, CSV download | Implemented and browser-tested |
 | Filings per week, stacked by form type (Pulse and Narrative, selectable by week) | Implemented and browser-tested |
 | Market Intelligence timeline: one row per company or grouped by technology layer, one marker per SEC filing, selectable | Implemented and browser-tested |
 | Fundamentals map: growth against profitability for the 21 covered companies, bubble area is revenue (Technology page) | Implemented and browser-tested |
 | Compare companies: up to four companies over six fiscal years, indexed revenue, margins, cash flow (fundamentals, not prices) | Implemented and browser-tested |
-| Company financial history charts (revenue, net income, operating margin, free cash flow, growth) | Implemented |
+| Company financial history charts (revenue, net income, operating margin, free cash flow, growth): year-on-year tooltips, one selected year highlighted across every chart and the statements table | Implemented and browser-tested |
 | Pulse: index performance, sector treemap, market breadth, top gainers and losers | Blocked by market-data availability |
 | Comparison Lab on prices: normalized performance, drawdown and volatility | Blocked by market-data availability |
 | Technology radar and custom basket performance charts | Blocked by market-data availability |
+
+## Interaction and accessibility
+| Feature | How it works |
+|---|---|
+| Search | Ctrl or Cmd plus K, or "/", or the magnifier in the header. Searches the 21 covered companies, all ecosystem companies, the seven layers, the industries and the pages. Arrow keys move, Enter opens, Esc closes. |
+| Shareable views | The state of a view is kept in the address after the #, so a copied link reopens it. Compare: `c` (up to four tickers, or `none`) and `m` (measure). Companies: `q`, `layer`, `country`, `industry`, `sort`, `dir`. Narrative: `co`, `form`, `cat`, `week`, `f` (selected filing), `by`. USD/INR chart: `r` (1M, 3M, 6M, YTD, 1Y, 5Y, or a zoomed period such as `2026-03-02_2026-05-04`). Fundamentals map: `x`, `y`. Unknown values in a hand-edited address are ignored. |
+| Downloads | CSV for the USD/INR range shown, the company directory view, the filtered filings list, the comparison, the fundamentals map, and each company statement. |
+| Charts and the keyboard | The timeline, weekly bars and fundamentals map are each one Tab stop, then arrow keys move between items, Enter selects and Esc clears. On the USD/INR chart the arrow keys read values, Shift with an arrow selects a period, Enter zooms. |
+| Page changes | Every page sets its own title, a skip link is the first Tab stop, a new page scrolls to the top and moves focus to the content, and an unknown address shows a 404 page. |
+
+Tested in an automated browser (Chromium) with 98 interaction checks, an axe scan of 11 routes at desktop and phone width with no violations, and layout checks at seven widths. Not tested on physical touch devices or in Safari or Firefox.
 
 Every chart is drawn only from the data files the pipeline fetched (SEC filings, SEC XBRL fundamentals, Frankfurter FX). A company with a missing figure shows a gap or is named as not plotted; nothing is estimated. The timeline covers SEC filings only. Charts were tested with a mouse and keyboard in an emulated browser, not on a physical touch device.
 

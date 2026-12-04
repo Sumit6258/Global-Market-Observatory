@@ -5,6 +5,7 @@ import { basket, demoSeries, localTime, ret, session } from '../engine'
 import { Chg, SourceLine, Tag } from '../ui'
 import { ago, useStatus } from '../data'
 import { Activity, Changes, Fx } from './Live'
+import { usePageTitle } from '../lib/page'
 
 type MK = 'india' | 'us'
 const KEYS: MK[] = ['india', 'us']
@@ -16,6 +17,7 @@ function useNow() {
 }
 
 export default function Pulse() {
+  usePageTitle('Pulse')
   const now = useNow()
   const st = useStatus()
   return (

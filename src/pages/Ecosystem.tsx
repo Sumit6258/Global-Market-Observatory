@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePageTitle } from '../lib/page'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ENTITIES, LAYERS, LAYER_LINKS, PART_TEXT, CATEGORIES, type Entity, type Membership, type Part } from '../data/technology-ecosystem'
 import { EVIDENCE_LABEL, NO_FILTERS, category, chipActive, coverage, entityById, filterEntities, lanesIn, membershipActive, multiLayer, registryStats, relationsByEvidence, relationsOf, researchPath, breakdown, type Filters, type LaneItem } from '../lib/ecosystem'
@@ -57,10 +58,13 @@ function Legend() {
 function Chip({ item, f, selected, select, layer }: { item: LaneItem; f: Filters; selected?: Entity; select: (id: string) => void; layer: number }) {
   const { e, m, ghost } = item
   const sel = selected?.id === e.id
+  const priv = e.status === 'private'
+  // The accessible name starts with exactly the text a sighted person reads on the chip.
+  const shown = `${e.name}${priv ? ' PRIVATE' : ''}${m.uncertain ? ' ?' : ''}`
   return (
     <button className={`chip ${m.part}${ghost ? ' ghost' : ''}${membershipActive(e, m, f) ? '' : ' dim'}${sel ? ' sel' : ''}`} data-eid={e.id} data-layer={layer} data-ghost={ghost ? '1' : '0'} aria-pressed={sel}
-      aria-label={`${e.name}, ${PART[m.part]}${ghost ? ', further role' : ''}${e.status === 'private' ? ', private organisation' : ''}${m.uncertain ? ', classification needs review' : ''}`} onClick={() => select(e.id)}>
-      {e.name}{e.status === 'private' && <span className="tagp">PRIVATE</span>}{m.uncertain && <span className="tagp">?</span>}
+      aria-label={`${shown}, ${PART[m.part]}${ghost ? ', further role' : ''}${priv ? ', private organisation' : ''}${m.uncertain ? ', classification needs review' : ''}`} onClick={() => select(e.id)}>
+      {e.name}{priv && <>{' '}<span className="tagp">PRIVATE</span></>}{m.uncertain && <>{' '}<span className="tagp">?</span></>}
     </button>
   )
 }
@@ -196,8 +200,9 @@ function Panel({ e, onClose, select, onRole, sheet }: { e: Entity; onClose: () =
     ...(prof?.industry ? [['SEC industry', prof.industry] as [string, React.ReactNode]] : []),
     ['Description', e.desc],
   ]
+  const Wrap = (sheet ? 'div' : 'aside') as unknown as React.FC<React.HTMLAttributes<HTMLElement> & { ref?: React.Ref<HTMLElement> }> // a dialog cannot be an aside
   return (
-    <aside ref={ref} tabIndex={-1} className={sheet ? 'panel sheet' : 'panel'} role={sheet ? 'dialog' : 'region'} aria-label={`${e.name} details`}>
+    <Wrap ref={ref} tabIndex={-1} className={sheet ? 'panel sheet' : 'panel'} role={sheet ? 'dialog' : 'region'} aria-label={`${e.name} details`}>
       <div className="panel-top"><h2>{e.name}</h2><button onClick={onClose} aria-label={`Close ${e.name} details`}>Close</button></div>
       <p><span className="tag">{e.status === 'private' ? 'PRIVATE' : 'PUBLIC'}</span> {e.country}</p>
       <dl>{facts.map(([k, v]) => <div className="fact" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -235,7 +240,7 @@ function Panel({ e, onClose, select, onRole, sheet }: { e: Entity; onClose: () =
       <p>{path ? <Link to={path}>Open {e.name} company research</Link> : 'No company research page. It needs the company to be in the SEC data pipeline.'}</p>
       <p className="note">Last reviewed {e.lastReviewed}.</p>
       {sheet && <button onClick={onClose}>Back to the ecosystem</button>}
-    </aside>
+    </Wrap>
   )
 }
 
@@ -258,7 +263,7 @@ function Intro({ setF }: { setF: SetF }) {
 function Directory({ f, select, selected }: { f: Filters; select: (id: string) => void; selected?: Entity }) {
   const rows = filterEntities(f)
   return (
-    <div className="tbl">
+    <div className="tbl" tabIndex={0} role="region" aria-label="Company directory">
       <table>
         <caption>{rows.length} companies and organisations</caption>
         <thead><tr><th>Name</th><th>Main category</th><th>Layer</th><th>Country</th><th>Listing</th><th>Role</th></tr></thead>
@@ -352,7 +357,7 @@ function Breakdown() {
   return (
     <div>
       {breakdown().map(({ layer, cats }) => (
-        <div className="tbl" key={layer.n}>
+        <div className="tbl" tabIndex={0} role="region" aria-label={`Layer ${layer.n}: ${layer.name}`} key={layer.n}>
           <table>
             <caption>{layer.n}. {layer.name}</caption>
             <thead><tr><th>Sub-industry</th><th>Core</th><th>Enabling</th><th>Adjacent</th><th>Companies</th></tr></thead>
@@ -372,7 +377,7 @@ function Compare() {
     <section>
       <h2>India and the United States</h2>
       <p className="lede">A structural comparison of which reviewed public companies sit in each layer, by country of headquarters.</p>
-      <div className="tbl">
+      <div className="tbl" tabIndex={0} role="region" aria-label="India and United States coverage">
         <table>
           <thead><tr><th>Layer</th><th>United States</th><th>India</th><th>Other countries</th></tr></thead>
           <tbody>{LAYERS.map(l => <tr key={l.n}><th scope="row">{l.n}. {l.name}</th><td>{names(l.n, c => c === 'United States')}</td><td>{names(l.n, c => c === 'India')}</td><td>{names(l.n, c => c !== 'India' && c !== 'United States')}</td></tr>)}</tbody>
@@ -401,6 +406,7 @@ export default function Ecosystem() {
   const view: View = raw === 'industry' || raw === 'directory' ? raw : 'map'
   const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, layer: Number(sp.get('layer')) || null, cat: sp.get('cat') }))
   const selected = entityById(splat || undefined)
+  usePageTitle(selected ? `${selected.name}, technology ecosystem` : 'Technology ecosystem')
   const qLayer = sp.get('layer'), qCat = sp.get('cat')
   // Follow the address when it changes, for example the browser Back button or a link from the Technology page.
   useEffect(() => { const l = Number(qLayer) || null; setF(prev => (prev.layer === l && prev.cat === qCat ? prev : { ...prev, layer: l, cat: qCat })) }, [qLayer, qCat])

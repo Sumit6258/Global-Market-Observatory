@@ -222,7 +222,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
 
 const MET: [string, string][] = [['revenueGrowth', 'Revenue growth'], ['operatingMargin', 'Operating margin'], ['grossMargin', 'Gross margin'], ['netMargin', 'Net profit margin'], ['fcfMargin', 'Free cash flow margin'], ['roe', 'Return on equity']]
 
-export function FundamentalsMap({ companies }: { companies: FundCo[] }) {
+export function FundamentalsMap({ companies, highlight = null, onHighlight }: { companies: FundCo[]; highlight?: string | null; onHighlight?: (t: string | null) => void }) {
   const [box, w] = useWidth()
   const nav = useNavigate()
   const svgRef = useRef<SVGSVGElement>(null)
@@ -230,7 +230,10 @@ export function FundamentalsMap({ companies }: { companies: FundCo[] }) {
   const [xq, setX] = useQueryParam('x', 'revenueGrowth')
   const [yq, setY] = useQueryParam('y', 'operatingMargin')
   const xk = MET.some(k => k[0] === xq) ? xq : 'revenueGrowth', yk = MET.some(k => k[0] === yq) ? yq : 'operatingMargin'
-  const [hov, setHov] = useState<string | null>(null)
+  // The company under the pointer or focus on the map, or the one a table row asks to show. Either way the other view follows.
+  const [hovL, setHovL] = useState<string | null>(null)
+  const hov = hovL ?? highlight
+  const setHov = (t: string | null) => { setHovL(t); onHighlight?.(t) }
   const [focusT, setFocusT] = useState<string | null>(null)
   const { plotted, skipped } = useMemo(() => bubblePoints(companies, xk, yk), [companies, xk, yk])
   const h = w < 520 ? 320 : 400, m = { l: 56, r: 18, t: 14, b: 40 }

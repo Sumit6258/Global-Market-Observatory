@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BASKETS, PERIODS } from '../config'
 import { basket, ret } from '../engine'
@@ -11,6 +12,7 @@ import { usePageTitle } from '../lib/page'
 const NAV: [string, string][] = [['Value chain map', '/technology-ecosystem'], ['Industry exploration', '/technology-ecosystem?view=industry'], ['Company directory', '/technology-ecosystem?view=directory'], ['Company research', '/companies']]
 
 export default function Tech() {
+  const [hl, setHl] = useState<string | null>(null) // a company shared by the map and the table
   usePageTitle('Technology and AI')
   const s = registryStats()
   const cov = coverage()
@@ -37,9 +39,9 @@ export default function Tech() {
         <p className="note">Bar length is the number of companies the registry covers in a layer. It is registry coverage, not market size. {s.entities} companies in total, and a company with several roles appears in each of its layers. {s.checkedMemberships} of {s.memberships} role classifications and {s.checkedRelations} of {s.relations} relationships are checked against a source. <Link to="/methodology/coverage/matrix">Coverage</Link></p>
       </section>
 
-      <FundMapSection />
+      <FundMapSection highlight={hl} onHighlight={setHl} />
 
-      <Fundamentals />
+      <Fundamentals hl={hl} onHl={setHl} />
 
       {DEMO && <section>
         <h2>Technology Performance Baskets</h2>

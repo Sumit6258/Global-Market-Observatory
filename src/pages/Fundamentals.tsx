@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ago, useData, type FundCo, type FundFile } from '../data'
 import { companyPath, show } from '../lib/statement'
+import { Failed, Loading } from '../lib/page'
 
 const val = (c: FundCo, k: string) => c.derived[k] ?? c.metrics[k] ?? null
 const COLS: [string, string][] = [['revenue', 'Revenue'], ['revenueGrowth', 'Revenue growth'], ['operatingMargin', 'Operating margin'], ['netIncome', 'Net income'], ['freeCashFlow', 'Free cash flow'], ['longTermDebt', 'Long-term debt']]
 
-export default function Fundamentals() {
-  const { data, error, loading } = useData<FundFile>('fundamentals.json')
+export default function Fundamentals({ hl = null, onHl }: { hl?: string | null; onHl?: (t: string | null) => void }) {
+  const { data, error, loading, reload } = useData<FundFile>('fundamentals.json')
   const [t, setT] = useState('')
-  if (!data) return <section><h2>US company fundamentals</h2><p className="mute">{loading ? 'Loading.' : `Not available yet (${error}). It appears after the first successful data refresh.`}</p></section>
+  if (!data) return <section><h2>US company fundamentals</h2>{loading ? <Loading h={420} label="Loading fundamentals" /> : <Failed what="The fundamentals table" error={error} onRetry={reload} />}</section>
   const kind = (k: string) => data.schema.find(x => x.key === k)?.kind ?? 'usd'
   const sel = data.companies.find(c => c.ticker === t) ?? data.companies[0]
   const groups = [...new Set(data.schema.map(x => x.group))]
@@ -22,7 +23,7 @@ export default function Fundamentals() {
           <thead><tr><th>Company</th><th>Market</th><th>Fiscal year ended</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}<th>10-K filed</th></tr></thead>
           <tbody>
             {data.companies.map(c => (
-              <tr key={c.ticker}>
+              <tr key={c.ticker} className={hl === c.ticker ? 'hl' : undefined} onMouseEnter={() => onHl?.(c.ticker)} onMouseLeave={() => onHl?.(null)} onFocus={() => onHl?.(c.ticker)} onBlur={() => onHl?.(null)}>
                 <td><Link to={companyPath(c.ticker)}>{c.company}</Link> ({c.ticker})</td><td>US</td><td>{c.fiscalYearEnd}</td>
                 {COLS.map(([k]) => <td key={k}>{show(val(c, k), kind(k))}</td>)}
                 <td className="nw"><a href={`https://www.sec.gov/Archives/edgar/data/${c.cik}/${c.accession.replace(/-/g, '')}/${c.accession}-index.htm`}>{c.filed}</a></td>

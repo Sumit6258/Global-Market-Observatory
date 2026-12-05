@@ -21,6 +21,7 @@ const PAGES: [string, string, string, string[]][] = [
   ['/methodology/sources/registry', 'Data sources', 'Where each figure comes from', ['frankfurter', 'sec', 'edgar']],
   ['/methodology/freshness/ledger', 'Data freshness', 'When each dataset was last refreshed', ['ledger', 'stale']],
   ['/methodology/metrics/defs', 'Metric definitions', 'How each figure is calculated', ['formula', 'margin', 'growth']],
+  ['/methodology/charts/interaction', 'Charts and interaction', 'How each chart is built and what the controls do', ['chart', 'csv', 'download', 'keyboard', 'shortcuts', 'share']],
   ['/methodology/limitations/register', 'Known limitations', 'What this platform does not do', ['licence', 'coverage']],
   ['/methodology/attribution/licences', 'Attribution and licences', 'Credits for data and code', []],
 ]

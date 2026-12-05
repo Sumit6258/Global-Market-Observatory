@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { usePageTitle } from '../lib/page'
 import { Link, useParams } from 'react-router-dom'
 import { BASKETS, INDIA_COVERAGE, LEDGER, LIMITATIONS, MARKETS, METRICS, MIN_COVERAGE, REVIEWED, SOURCES, STATUS_RULES, type Status } from '../config'
@@ -10,7 +10,7 @@ import { ago, effStatus, useData, useStatus, type FundFile } from '../data'
 const repo = import.meta.env.VITE_REPO as string | undefined
 const TOC: [string, string, string][] = [
   ['guide', 'status', 'How to read this platform'], ['sources', 'registry', 'Data sources'], ['freshness', 'ledger', 'Data freshness'],
-  ['baskets', 'method', 'Basket methodology'], ['metrics', 'defs', 'Metric definitions'], ['fundamentals', 'defs', 'Fundamentals definitions'], ['coverage', 'matrix', 'Classification and coverage'], ['coverage', 'india', 'Indian market coverage'],
+  ['baskets', 'method', 'Basket methodology'], ['metrics', 'defs', 'Metric definitions'], ['fundamentals', 'defs', 'Fundamentals definitions'], ['charts', 'interaction', 'Charts and interaction'], ['coverage', 'matrix', 'Classification and coverage'], ['coverage', 'india', 'Indian market coverage'],
   ['limitations', 'register', 'Known limitations'], ['policy', 'corrections', 'Policy and corrections'], ['attribution', 'licences', 'Attribution'],
 ]
 
@@ -20,7 +20,11 @@ export default function Methodology() {
   const st = useStatus()
   const fund = useData<FundFile>('fundamentals.json').data
   const target = kind && id ? `${kind}-${id}` : ''
-  useEffect(() => { if (target) document.getElementById(target)?.scrollIntoView(); else window.scrollTo(0, 0) }, [target])
+  const arrivedAt = useRef(0)
+  const toTarget = () => { if (target) document.getElementById(target)?.scrollIntoView(); else window.scrollTo(0, 0) }
+  useEffect(() => { arrivedAt.current = performance.now(); toTarget() }, [target]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Tables above a section fill in when their data arrives and push it down, so settle on it again for a moment after arriving.
+  useEffect(() => { if (target && performance.now() - arrivedAt.current < 2500) toTarget() }, [!!fund, !!st]) // eslint-disable-line react-hooks/exhaustive-deps
   const cl = (k: string) => 'entry' + (target === k ? ' hl' : '')
   const eco = registryStats()
   const issue = repo ? `https://github.com/${repo}/issues/new?title=${encodeURIComponent('Data or methodology issue: ')}` : undefined
@@ -116,6 +120,36 @@ export default function Methodology() {
               <tbody>{fund.schema.map(x => <tr key={x.key}><td>{x.group}</td><td>{x.label}</td><td>{x.concepts ? x.concepts.join(', ') : x.formula}</td></tr>)}</tbody>
             </table></div>
           ) : <p className="mute">The definitions load with the first successful fundamentals refresh.</p>}
+        </section>
+
+        <section id="charts-interaction" className={cl('charts-interaction')}>
+          <h2>Charts and interaction</h2>
+          <p>Every chart is drawn only from the data files the pipeline fetched. A missing figure is a gap, or is named as not plotted. Nothing is estimated, and no price is shown because no licensed price source is connected.</p>
+          <div className="tbl" tabIndex={0} role="region" aria-label="Chart data sources">
+            <table>
+              <thead><tr><th>Chart</th><th>Data</th><th>Kind</th></tr></thead>
+              <tbody>
+                <tr><td>USD/INR chart and tile</td><td>Frankfurter daily reference rate, every calendar day, about five years</td><td>End-of-day</td></tr>
+                <tr><td>Filings per week, timeline, filings tiles</td><td>SEC EDGAR filings (8-K, 10-Q, 10-K and amendments) by the 21 covered companies, last 120 days</td><td>Official filings</td></tr>
+                <tr><td>Fundamentals map, Compare, company charts, directory, annual leaders</td><td>Annual 10-K figures from SEC XBRL company facts, up to six consecutive fiscal years</td><td>Annual filings, not prices</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>How the figures are worked out</h3>
+          <ul>
+            <li><b>Measuring a period.</b> On the USD/INR chart the change is the end value divided by the start value, minus one, between the two observations you choose. The difference in rupees and the number of calendar days are shown with it. A zoomed period is kept in the address.</li>
+            <li><b>Indexed revenue.</b> In Compare, a company’s earliest year shown is set to 100, and each later year is its revenue divided by that first year, times 100. A gap stays a gap.</li>
+            <li><b>Fiscal years are lined up by order,</b> from five years before the latest to the latest, not by calendar date, because companies end their years in different months. The actual year end is shown in each tooltip and table.</li>
+            <li><b>Change on the previous year.</b> Revenue, income and cash flow show a percentage change. Margins and growth rates show the change in percentage points. No change is shown when either year is missing, and no percentage is worked out from a zero or negative year.</li>
+            <li><b>Fundamentals map.</b> Bubble area is proportional to latest annual revenue. A company missing a figure on either axis is listed under the chart, not plotted.</li>
+            <li><b>Filings per week.</b> Weeks start on Monday. An amendment counts under its parent form.</li>
+            <li><b>At a glance.</b> The filings tile counts filings in the seven calendar days up to the latest data date. The annual leaders are the highest latest-year revenue growth and operating margin among companies that report the figure. Fiscal years end on different dates.</li>
+          </ul>
+          <h3>Sharing and downloads</h3>
+          <p>The state of a view is kept in the address after the #. Compare uses <code>c</code> and <code>m</code>. Companies uses <code>q</code>, <code>layer</code>, <code>country</code>, <code>industry</code>, <code>sort</code> and <code>dir</code>. Narrative uses <code>co</code>, <code>form</code>, <code>cat</code>, <code>week</code>, <code>f</code> and <code>by</code>. The USD/INR chart uses <code>r</code>, and the fundamentals map uses <code>x</code> and <code>y</code>. A value that is not recognised is ignored.</p>
+          <p>CSV downloads are UTF-8 and comma-separated, with one header row. Ratios and margins are fractions, so 0.25 means 25%. Each file holds exactly what the view shows at that moment. Credits and licences are under <Link to="/methodology/attribution/licences">Attribution</Link>.</p>
+          <h3>Keyboard and assistive technology</h3>
+          <p>Search opens with Ctrl or Cmd plus K, or with the / key. The timeline, the weekly bars and the fundamentals map are each one Tab stop, and the arrow keys move between items. On the USD/INR chart the arrow keys read values, Shift with an arrow selects a period, Enter zooms and Escape clears. Every page sets its own title, and a skip link is the first Tab stop.</p>
         </section>
 
         <section id="coverage-matrix" className={cl('coverage-matrix')}>

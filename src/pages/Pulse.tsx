@@ -5,6 +5,7 @@ import { basket, demoSeries, localTime, ret, session } from '../engine'
 import { Chg, SourceLine, Tag } from '../ui'
 import { ago, useStatus } from '../data'
 import { Activity, Changes, Fx } from './Live'
+import Glance from './Glance'
 import { usePageTitle } from '../lib/page'
 
 type MK = 'india' | 'us'
@@ -33,6 +34,8 @@ export default function Pulse() {
           <p className="mute">Last data refresh: {st ? ago(st.generatedAt) : 'not available yet'}. Data is delayed or end-of-day, never real-time.</p>
         </div>
       </div>
+
+      <Glance />
 
       <Fx />
       <section>

@@ -266,5 +266,22 @@ th.cur,td.cur{background:color-mix(in srgb,var(--cobalt) 12%,transparent)}
 .bar{gap:14px 16px}
 nav[aria-label=Primary]{gap:12px}
 .util{gap:10px}
-@media(min-width:761px) and (max-width:1230px){.bar{justify-content:space-between}.util{order:2}nav[aria-label=Primary]{order:3;flex:1 1 100%}}
+@media(min-width:761px) and (max-width:1300px){.bar{justify-content:space-between}.util{order:2}nav[aria-label=Primary]{order:3;flex:1 1 100%}}
 button.lnk.nopad{padding-left:0}
+
+/* Pulse: at a glance */
+.glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;list-style:none;padding:0;margin:12px 0 4px}
+.glance>li{border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px;background:var(--paper);min-width:0}
+.g-l{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.g-v{font-family:var(--serif);font-size:30px;line-height:1.1;overflow-wrap:anywhere}
+.g-v.g-s{font-size:22px}
+.g-d{font-size:13px;color:var(--mute)}
+.g-a{margin-top:auto;align-self:flex-start}
+.spark{height:36px;width:100%}.spark polyline{fill:none;stroke:var(--cobalt);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.glance a{overflow-wrap:anywhere}
+/* map and table share the highlighted company */
+.tbl tr.hl td{background:color-mix(in srgb,var(--cobalt) 12%,transparent)}
+/* Pulse hero: a little shorter, so the first facts below it are in view on a laptop screen */
+.hero{padding:40px 0 28px}
+.hero h1{font-size:clamp(32px,4.4vw,56px)}
+button.tool{white-space:nowrap}

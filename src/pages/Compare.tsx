@@ -87,13 +87,13 @@ export default function Compare() {
   )
 }
 
-export function FundMapSection() {
+export function FundMapSection({ highlight, onHighlight }: { highlight?: string | null; onHighlight?: (t: string | null) => void }) {
   const { data, error, loading, reload } = useData<FundFile>('fundamentals.json')
   return (
     <section id="fundamentals-map">
       <h2>Fundamentals map</h2>
       <p className="lede">Where the 21 companies we cover sit on growth and profitability, from their latest annual filings. <Link to="/compare">Compare companies over time</Link></p>
-      {!data ? (loading ? <Loading h={400} label="Loading fundamentals map" /> : <Failed what="The fundamentals map" error={error} onRetry={reload} />) : <FundamentalsMap companies={data.companies} />}
+      {!data ? (loading ? <Loading h={400} label="Loading fundamentals map" /> : <Failed what="The fundamentals map" error={error} onRetry={reload} />) : <FundamentalsMap companies={data.companies} highlight={highlight} onHighlight={onHighlight} />}
     </section>
   )
 }

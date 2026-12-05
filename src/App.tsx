@@ -102,7 +102,7 @@ function Shell({ children }: { children: ReactNode }) {
       {pal && <Palette onClose={() => setPal(false)} />}
       <footer>
         <div className="wrap">
-          <p><Link to="/methodology">Methodology and Data Sources</Link>, <Link to="/methodology/sources/registry">Data sources</Link>, <Link to="/methodology/freshness/ledger">Data freshness</Link>, <Link to="/methodology/baskets/method">Basket methodology</Link>, <Link to="/methodology/metrics/defs">Metric definitions</Link>, <Link to="/methodology/limitations/register">Known limitations</Link>, <Link to="/methodology/attribution/licences">Attribution</Link></p>
+          <p><Link to="/methodology">Methodology and Data Sources</Link>, <Link to="/methodology/sources/registry">Data sources</Link>, <Link to="/methodology/freshness/ledger">Data freshness</Link>, <Link to="/methodology/baskets/method">Basket methodology</Link>, <Link to="/methodology/metrics/defs">Metric definitions</Link>, <Link to="/methodology/charts/interaction">Charts and interaction</Link>, <Link to="/methodology/limitations/register">Known limitations</Link>, <Link to="/methodology/attribution/licences">Attribution</Link></p>
           <p>This platform is for financial information and research. It is not individualized investment advice.</p>
         </div>
       </footer>

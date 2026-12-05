@@ -15,7 +15,7 @@ export function Fx() {
   const v = data.values
   const L = v.length - 1
   return (
-    <section>
+    <section id="usd-inr">
       <h2>USD/INR</h2>
       <p className="lede"><b>{v[L].toFixed(4)}</b> rupees per US dollar, <Chg r={retDate(data.dates, v, 'Today')} /></p>
       <TimeChart dates={data.dates} values={v} label="USD/INR daily reference rate" unit="INR per USD" decimals={4} />

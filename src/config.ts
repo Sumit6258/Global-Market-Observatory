@@ -1,5 +1,5 @@
 export const brand = { name: 'Global Market Observatory', tagline: 'Markets are moving. Understand what is behind them.' }
-export const REVIEWED = '2026-12-06'
+export const REVIEWED = '2026-12-07'
 export const MIN_COVERAGE = 0.8
 
 export type Status = 'LIVE' | 'DELAYED' | 'END-OF-DAY' | 'HISTORICAL' | 'STALE' | 'UNAVAILABLE' | 'DEMO'

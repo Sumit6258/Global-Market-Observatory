@@ -50,9 +50,11 @@ The production site is https://globalmarkets.sumitsuman.com/, served from the do
 | Industry exploration: treemap of registry coverage, with a bar list on mobile | Implemented and browser-tested |
 | USD/INR chart: six time ranges, crosshair, drag to measure a period and zoom in, keyboard reading, high and low marked, CSV download | Implemented and browser-tested |
 | Filings per week, stacked by form type (Pulse and Narrative, selectable by week) | Implemented and browser-tested |
-| Market Intelligence timeline: one row per company or grouped by technology layer, one marker per SEC filing, selectable | Implemented and browser-tested |
+| Market Intelligence timeline: one row per company or grouped by technology layer, one marker per SEC filing, selectable, also drawn on phones (tighter rows, a tick every four weeks, tap a marker to read the filing); the filing list below it shows 20 at a time | Implemented and browser-tested |
 | Fundamentals map: growth against profitability for the 21 covered companies, bubble area is revenue (Technology page) | Implemented and browser-tested |
 | Compare companies: up to four companies over six fiscal years, indexed revenue, margins, cash flow (fundamentals, not prices) | Implemented and browser-tested |
+| Pulse opening summary: two sentences written only from the USD/INR reference rate and the SEC filings of the covered companies, with their dates | Implemented and browser-tested |
+| Company headline figures: latest 10-K revenue with a six-year revenue strip, growth, operating margin, net income, free cash flow and latest filing, above the history charts; identifiers in a collapsible profile | Implemented and browser-tested |
 | Company financial history charts (revenue, net income, operating margin, free cash flow, growth): year-on-year tooltips, one selected year highlighted across every chart and the statements table | Implemented and browser-tested |
 | Pulse: index performance, sector treemap, market breadth, top gainers and losers | Blocked by market-data availability |
 | Comparison Lab on prices: normalized performance, drawdown and volatility | Blocked by market-data availability |

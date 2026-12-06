@@ -10,6 +10,9 @@ import { metricOf } from '../lib/viz'
 import { ENTITIES } from '../data/technology-ecosystem'
 import { category } from '../lib/ecosystem'
 import { PinButton } from '../lib/pin'
+import { RevenueStrip } from './Watchlist'
+import { newestFiling } from '../lib/glance'
+import { evKey } from '../lib/vizcharts'
 
 const FILTERS = ['All', '8-K', '10-Q', '10-K', 'Amendments']
 const href = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`)
@@ -62,29 +65,35 @@ export default function Company() {
       <section className="first" id="overview">
         <nav aria-label="Breadcrumb" className="crumbs"><Link to="/technology">Technology and AI</Link> / <Link to="/companies">Companies</Link> / {name}</nav>
         <div className="titlerow"><h1>{name} <span className="mute">({T})</span></h1><PinButton ticker={T} name={name} /></div>
-        <p><Link className="tool" to={`/compare?c=${T}`}>Compare {T} with other companies</Link></p>
-        <dl className="facts">{facts.map(([k, v]) => <div className="fact" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      </section>
-      <SectionNav items={[['overview', 'Overview'], ['statements', 'Financial statements'], ...(co ? [['history', 'Financial history'] as [string, string]] : []), ['disclosures', 'Corporate disclosures'], ['provenance', 'Data provenance']]} />
-
-      <section id="statements">
-        <h2>Financial statements</h2>
-        {!co || !fund.data ? <p className="mute">Annual statements are not available yet. They appear after the first successful fundamentals refresh.</p> : (
-          <>
-            <p className="lede">Annual figures from the 10-K, in US dollars. These are filings, not real-time data. n/a means the company does not report the item for that year.</p>
-            <div className="seg" role="group" aria-label="Statement">{STATEMENTS.map(s => <button key={s} aria-pressed={tab === s} onClick={() => setTab(s)}>{s}</button>)}</div>
-            <div className="tbl stmt" tabIndex={0} role="region" aria-label="Financial statements">
-              <table>
-                <caption>{name}, {tab.toLowerCase()}, annual</caption>
-                <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd} className={y.fiscalYearEnd === year ? 'cur' : undefined} aria-current={y.fiscalYearEnd === year ? 'true' : undefined}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>10-K filed {y.filed}</a></th>)}</tr></thead>
-                <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i} className={ys[i].fiscalYearEnd === year ? 'cur' : undefined}>{show(v, r.kind)}</td>)}</tr>)}</tbody>
-              </table>
+        {co && (() => {
+          const g = co.derived.revenueGrowth ?? null, last = newestFiling((fil.data?.events ?? []).filter(e => e.ticker === T))
+          const fig = (label: ReactNode, v: ReactNode) => <div><dt>{label}</dt><dd>{v}</dd></div>
+          return (
+            <div className="cohead" role="group" aria-label={`Latest annual figures, fiscal year ended ${co.fiscalYearEnd}`}>
+              <div className="ch-main">
+                <span className="w-l">Revenue, fiscal year ended {co.fiscalYearEnd}</span>
+                <b className="ch-big">{co.metrics.revenue != null ? shortUsd(co.metrics.revenue) : 'n/a'}</b>
+                <span className={g === null ? 'mute' : g > 0 ? 'up' : g < 0 ? 'dn' : 'flat'}>{g === null ? 'Growth not available' : `${show(g, 'pct')} on the prior year`}</span>
+                <RevenueStrip c={co} big />
+                <span className="note">Revenue for each fiscal year on file, oldest to newest.</span>
+              </div>
+              <dl className="ch-figs">
+                {fig('Operating margin', show(co.derived.operatingMargin ?? null, 'pct'))}
+                {fig('Net income', co.metrics.netIncome != null ? shortUsd(co.metrics.netIncome) : 'n/a')}
+                {fig(<>Free cash flow <Link className="mute" to="/methodology/metrics/defs">(calculated)</Link></>, co.derived.freeCashFlow != null ? shortUsd(co.derived.freeCashFlow) : 'n/a')}
+                {fig('Latest filing', last ? <Link to={`/narrative?f=${encodeURIComponent(evKey(last))}`}>Form {last.form}, {last.filed}</Link> : 'None in the last 120 days')}
+              </dl>
+              <p className="note ch-src">From the 10-K filed {co.filed}, <a href={filingUrl(co.cik, co.accession)}>original filing</a>. Annual reported figures, not prices.</p>
             </div>
-            <div className="toolbar"><button className="tool" onClick={stmtCsv}>Download this statement as CSV</button></div>
-            {rows.some(r => r.note) && <ul className="note">{rows.filter(r => r.note).map(r => <li key={r.key}>{r.label}: {r.note}</li>)}</ul>}
-          </>
-        )}
+          )
+        })()}
+        <p><Link className="tool" to={`/compare?c=${T}`}>Compare {T} with other companies</Link></p>
+        <details className="profile" open={!co}>
+          <summary>Company profile and identifiers</summary>
+          <dl className="facts">{facts.map(([k, v]) => <div className="fact" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        </details>
       </section>
+      <SectionNav items={[['overview', 'Overview'], ...(co ? [['history', 'Financial history'] as [string, string]] : []), ['statements', 'Financial statements'], ['disclosures', 'Corporate disclosures'], ['provenance', 'Data provenance']]} />
 
       {co && (
         <section id="history">
@@ -109,6 +118,25 @@ export default function Company() {
           </div>
         </section>
       )}
+
+      <section id="statements">
+        <h2>Financial statements</h2>
+        {!co || !fund.data ? <p className="mute">Annual statements are not available yet. They appear after the first successful fundamentals refresh.</p> : (
+          <>
+            <p className="lede">Annual figures from the 10-K, in US dollars. These are filings, not real-time data. n/a means the company does not report the item for that year.</p>
+            <div className="seg" role="group" aria-label="Statement">{STATEMENTS.map(s => <button key={s} aria-pressed={tab === s} onClick={() => setTab(s)}>{s}</button>)}</div>
+            <div className="tbl stmt" tabIndex={0} role="region" aria-label="Financial statements">
+              <table>
+                <caption>{name}, {tab.toLowerCase()}, annual</caption>
+                <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd} className={y.fiscalYearEnd === year ? 'cur' : undefined} aria-current={y.fiscalYearEnd === year ? 'true' : undefined}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>10-K filed {y.filed}</a></th>)}</tr></thead>
+                <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i} className={ys[i].fiscalYearEnd === year ? 'cur' : undefined}>{show(v, r.kind)}</td>)}</tr>)}</tbody>
+              </table>
+            </div>
+            <div className="toolbar"><button className="tool" onClick={stmtCsv}>Download this statement as CSV</button></div>
+            {rows.some(r => r.note) && <ul className="note">{rows.filter(r => r.note).map(r => <li key={r.key}>{r.label}: {r.note}</li>)}</ul>}
+          </>
+        )}
+      </section>
 
       <section id="disclosures">
         <h2>Corporate disclosures</h2>

@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CATEGORY_NAMES, ago, categoriesOf, effStatus, etTime, itemText, useData, useStatus, type Filing, type FilingsFile } from '../data'
 import { weekBuckets, weekStart } from '../lib/viz'
 import { ActivityBars, FilingTimeline, evKey, useNarrow } from '../lib/vizcharts'
+import { LIST_PAGE, visibleCount } from '../lib/viz'
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { useQueryParam, useSetParams } from '../lib/urlstate'
@@ -46,6 +48,12 @@ export default function Narrative() {
   const base = events.filter(e => (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && (cat === 'All' || categoriesOf(e).includes(cat)))
   const inWeek = (e: Filing) => !week || weekStart(e.filed) === week
   const list = base.filter(inWeek)
+  // The list renders a page at a time. Changing any filter starts again from the first page.
+  const sig = `${co}|${form}|${cat}|${week}`
+  const [page, setPage] = useState({ sig, n: LIST_PAGE })
+  const shown = page.sig === sig ? page.n : LIST_PAGE
+  const setShown = (n: number) => setPage({ sig, n })
+  const upTo = visibleCount(list.length, shown, list.findIndex(e => evKey(e) === pickQ))
   const chosen = events.find(e => evKey(e) === pickQ)
   const active = co !== 'All' || form !== 'All' || cat !== 'All' || !!week
   const reset = () => setParams({ co: null, form: null, cat: null, week: null })
@@ -83,27 +91,34 @@ export default function Narrative() {
           <h2>Filings per week</h2>
           <ActivityBars events={base} from={data.since} to={to} picked={week} onPick={w => setWeek(w ?? '')} />
           <p className="note">{week ? <>Showing the week starting {week}. <button className="lnk" onClick={() => setWeek('')}>Show all weeks</button></> : 'Select a week to list only its filings.'}</p>
-          {!narrow && (
+          {(
             <>
               <h2>Timeline</h2>
               <div className="seg" role="group" aria-label="Group rows by">
                 <button aria-pressed={group === 'company'} onClick={() => setBy('company')}>By company</button>
                 <button aria-pressed={group === 'layer'} onClick={() => setBy('layer')}>By technology layer</button>
               </div>
-              <FilingTimeline events={events} visible={e => base.includes(e) && inWeek(e)} selectedKey={chosen ? evKey(chosen) : null} onSelect={e => setPick(evKey(e) === pickQ ? '' : evKey(e))} group={group} from={data.since} to={to} />
+              <FilingTimeline events={events} visible={e => base.includes(e) && inWeek(e)} selectedKey={chosen ? evKey(chosen) : null} onSelect={e => { const k = evKey(e); setPick(k === pickQ ? '' : k); if (narrow && k !== pickQ) setTimeout(() => document.getElementById('picked-filing')?.scrollIntoView({ block: 'nearest' }), 50) }} group={group} from={data.since} to={to} />
               <p className="note">{group === 'layer' ? 'Each company appears once, under its primary layer in the technology value chain. Companies the registry does not place in a layer are listed last. ' : ''}Faded markers are filings hidden by the filters above. Select a marker to read the filing. With the keyboard, use the arrow keys to move between filings and Enter to select one.</p>
             </>
           )}
           {chosen && (
-            <div className="evcard" role="region" aria-label="Selected filing">
+            <div className="evcard" id="picked-filing" role="region" aria-label="Selected filing">
               <Detail e={chosen} />
               <p><Link to={`/company/${chosen.ticker}`}>Open {chosen.ticker} research</Link> <button className="lnk" onClick={() => setPick('')}>Clear selection</button></p>
             </div>
           )}
           <h2>All filings</h2>
+          <p className="note" role="status">{list.length > upTo ? `Showing ${upTo} of ${list.length} filings, newest first.` : `${list.length} ${list.length === 1 ? 'filing' : 'filings'}, newest first.`}</p>
           <ul className="plain">
-            {list.map(e => <li key={evKey(e)} className={evKey(e) === pickQ ? 'pick' : undefined}><Detail e={e} /></li>)}
+            {list.slice(0, upTo).map(e => <li key={evKey(e)} className={evKey(e) === pickQ ? 'pick' : undefined}><Detail e={e} /></li>)}
           </ul>
+          {list.length > upTo && (
+            <div className="toolbar">
+              <button className="tool" onClick={() => setShown(upTo + LIST_PAGE)}>Show {Math.min(LIST_PAGE, list.length - upTo)} more</button>
+              <button className="tool" onClick={() => setShown(list.length)}>Show all {list.length}</button>
+            </div>
+          )}
           {!list.length && <p>No filing matches these filters. <button className="tool" onClick={reset}>Reset filters</button></p>}
         </>
       )}

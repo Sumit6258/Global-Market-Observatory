@@ -24,3 +24,28 @@ export function leader(companies: FundCo[], key: string) {
   }
   return best
 }
+
+const longDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+// The opening summary on the Pulse page, written only from published data: the USD/INR reference rate and SEC filings.
+// It says nothing about prices or markets it has no data for. A missing input drops its sentence.
+export function pulseSummary(i: {
+  fx?: { value: number; asOf: string; monthChange: number | null } | null
+  filings?: { total: number; by: Record<'8-K' | '10-Q' | '10-K', number>; to: string } | null
+  newest?: { company: string; form: string; filed: string } | null
+  covered: number
+}): string[] {
+  const out: string[] = []
+  if (i.fx) {
+    const c = i.fx.monthChange
+    const move = c === null ? '' : Math.abs(c) < 0.00005 ? ', unchanged over the past month' : `, ${c > 0 ? 'up' : 'down'} ${Math.abs(c * 100).toFixed(2)}% over the past month`
+    out.push(`The US dollar was worth ${i.fx.value.toFixed(2)} Indian rupees on the ${longDay(i.fx.asOf)} reference rate${move}.`)
+  }
+  if (i.filings && i.covered > 0) {
+    const f = i.filings
+    const parts = (['8-K', '10-Q', '10-K'] as const).filter(k => f.by[k] > 0).map(k => `${f.by[k]} ${k}`)
+    const what = f.total === 0 ? 'filed nothing with the SEC' : `filed ${f.total} ${f.total === 1 ? 'report' : 'reports'} with the SEC (${parts.join(', ')})`
+    out.push(`The ${i.covered} US technology companies we follow ${what} in the seven days to ${longDay(f.to)}${i.newest ? `; the most recent is ${i.newest.company}'s Form ${i.newest.form} on ${longDay(i.newest.filed)}` : ''}.`)
+  }
+  return out
+}

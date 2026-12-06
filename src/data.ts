@@ -62,3 +62,6 @@ export const effStatus = (d: DS): Status => {
   const r = STALE_AFTER[d.id]
   return d.error || (r && hoursSince(d[r.basis]) > r.hours) ? 'STALE' : d.status
 }
+
+// The published USD/INR series: one value per date, oldest first.
+export interface FxFile { asOf: string; retrievedAt: string; dates: string[]; values: number[] }

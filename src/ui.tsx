@@ -5,8 +5,9 @@ import { pct } from './engine'
 export const Tag = ({ s = 'DEMO' }: { s?: Status }) => (
   <span className={s === 'DEMO' ? 'tag demo' : 'tag'} title={STATUS_RULES[s]}>{s === 'DEMO' ? '◌' : '●'} {s}</span>
 )
+// A change that rounds to 0.00% is shown as unchanged, never as a rise.
 export const Chg = ({ r }: { r: number | null }) =>
-  r === null ? <span className="mute">n/a</span> : <span className={r >= 0 ? 'up' : 'dn'}>{r >= 0 ? '▲' : '▼'} {pct(r)}</span>
+  r === null ? <span className="mute">n/a</span> : Math.abs(r) < 0.00005 ? <span className="flat">unchanged, 0.00%</span> : <span className={r > 0 ? 'up' : 'dn'}>{r > 0 ? '▲' : '▼'} {pct(r)}</span>
 export const SourceLine = ({ id = 'demo-fixtures' }: { id?: string }) => (
   <p className="src">
     Source: <Link to={`/methodology/sources/${id}`}>DEMO fixture generator</Link>, <Tag />, synthetic series normalised to 100.{' '}

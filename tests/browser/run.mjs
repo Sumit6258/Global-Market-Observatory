@@ -44,7 +44,7 @@ async function fresh({ width = 1440, height = 900, storage = {}, blockStorage = 
   }, [storage, blockStorage, theme])
   const page = await ctx.newPage()
   const errors = []
-  page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(`${m.text()} ${m.location().url}`)) errors.push(`${m.text()} ${m.location().url}`) })
+  page.on('console', m => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`) })
   page.on('pageerror', e => errors.push(e.message))
   return { ctx, page, errors }
 }
@@ -112,7 +112,7 @@ const seed = tickers => ({ [KEY]: JSON.stringify({ v: 1, tickers }) })
     await page.locator('select').first().selectOption('mine')
     await page.waitForTimeout(250)
     expect(page.url().includes('co=mine'), 'not in the address')
-    const items = await page.locator('h2:has-text("All filings") + ul > li').allInnerTexts()
+    const items = await page.locator('h2:has-text("All filings") ~ ul.plain > li').allInnerTexts()
     expect(items.length > 0 && items.every(t => /\((NVDA|MSFT)\)/.test(t)), 'other companies listed')
   })
   await check('watchlist: Compare preset uses the pinned companies in pin order', async () => {
@@ -208,7 +208,8 @@ await check('watchlist: Narrative with co=mine and nothing pinned shows everythi
   const { ctx, page } = await fresh()
   await go(page, '/narrative?co=mine')
   expect(await page.getByText('No companies are pinned in this browser').isVisible(), 'no explanation')
-  expect((await page.locator('h2:has-text("All filings") + ul > li').count()) > 50, 'filtered to nothing')
+  const note = await page.locator('h2:has-text("All filings") + p.note').innerText()
+  expect(Number(/of (\d+) filings/.exec(note)?.[1] ?? 0) > 50, note)
   await ctx.close()
 })
 
@@ -304,6 +305,84 @@ await check('regression: the phone menu opens and navigates', async () => {
   await page.getByRole('button', { name: 'Menu' }).click()
   await page.locator('nav#nav').getByRole('link', { name: /My companies/ }).click(); await page.waitForTimeout(200)
   expect(page.url().endsWith('#/watchlist'), page.url())
+  await ctx.close()
+})
+
+// ---------- Visual fixes (phase after Step 11) ----------
+await check('visual: the favicon is served', async () => {
+  const html = await (await fetch(`http://localhost:${PORT}/`)).text()
+  const href = /<link rel="icon"[^>]*href="([^"]+)"/.exec(html)?.[1] ?? ''
+  expect(/^\/assets\/favicon-[\w-]+\.svg$/.test(href), `icon link ${href || 'missing'}`)
+  const r = await fetch(`http://localhost:${PORT}${href}`)
+  expect(r.ok && (r.headers.get('content-type') ?? '').includes('svg'), `status ${r.status}`)
+})
+{
+  const { ctx, page, errors } = await fresh()
+  await check('visual: ecosystem legend swatches keep their size and the legend does not overlap', async () => {
+    await go(page, '/technology-ecosystem')
+    const sizes = await page.$$eval('.eco-legend svg', els => els.map(e => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`))
+    expect(sizes.length >= 4 && sizes.every(x => x === '38x10'), sizes.join(' '))
+    const boxes = await page.$$eval('.eco-legend > span', els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }))
+    const hit = boxes.some((a, i) => boxes.some((b, j) => i < j && a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1))
+    expect(!hit && boxes.every(b => b[3] - b[1] < 40), 'legend items overlap or are too tall')
+  })
+  await check('visual: 8-K, 10-Q and 10-K bars have three different colours', async () => {
+    await go(page, '/narrative')
+    const fills = await page.evaluate(() => ['f8K', 'f10Q', 'f10K'].map(c => { const el = document.querySelector(`i.sw.${c}`); return el ? getComputedStyle(el).backgroundColor : '' }))
+    expect(fills.every(Boolean) && new Set(fills).size === 3, fills.join(' / '))
+  })
+  await check('visual: the filing list shows 20 at a time, with Show more and Show all', async () => {
+    await go(page, '/narrative')
+    const items = page.locator('h2:has-text("All filings") ~ ul.plain > li')
+    expect(await items.count() === 20, `rows ${await items.count()}`)
+    await page.getByRole('button', { name: /^Show 20 more$/ }).click()
+    expect(await items.count() === 40, `rows ${await items.count()}`)
+    await page.getByRole('button', { name: /^Show all \d+$/ }).click()
+    expect(await items.count() > 90, `rows ${await items.count()}`)
+  })
+  await check('visual: a selected filing beyond the first page is still listed', async () => {
+    await go(page, '/narrative')
+    const keys = await page.$$eval('svg[aria-label^="Filing timeline"] g[role=button]', els => els.map(e => e.getAttribute('data-id')))
+    const oldest = keys[keys.length - 1]
+    await go(page, `/narrative?f=${encodeURIComponent(oldest)}`)
+    expect(await page.locator('h2:has-text("All filings") ~ ul.plain > li.pick').count() === 1, 'selected filing not in the list')
+  })
+  await check('visual: Pulse opens with a summary written from the data', async () => {
+    await go(page, '/')
+    const t = await page.locator('.hero .summary').innerText()
+    expect(/Indian rupees/.test(t) && /with the SEC/.test(t) && /\d+ US technology companies/.test(t), t)
+  })
+  await check('visual: a company page leads with its latest annual figures, then charts, then tables', async () => {
+    await go(page, '/company/MSFT')
+    expect(await page.getByRole('group', { name: /Latest annual figures/ }).isVisible(), 'headline figures missing')
+    expect(/\$[\d.]+B/.test(await page.locator('.ch-big').innerText()), 'no revenue figure')
+    expect(await page.locator('details.profile').getAttribute('open') === null, 'profile not collapsed')
+    const order = await page.$$eval('main section[id]', els => els.map(e => e.id))
+    expect(order.indexOf('history') < order.indexOf('statements'), order.join(','))
+    await page.getByText('Company profile and identifiers').click()
+    expect(await page.locator('details.profile dt', { hasText: 'CIK' }).isVisible(), 'profile does not open')
+  })
+  await check('visual: no console errors on these pages, favicon included', async () => { expect(!errors.length, errors.join(' | ')) })
+  await ctx.close()
+}
+await check('visual: the phone header fits brand and Menu on one row and the tools on one more', async () => {
+  const { ctx, page } = await fresh({ width: 390, height: 844 })
+  await go(page, '/')
+  const r = await page.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(); return { brand: q('.brand').top, menu: q('.menu').top, util: q('.util').height, header: q('header.top').height } })
+  expect(Math.abs(r.brand - r.menu) < 14 && r.util < 56 && r.header < 130, JSON.stringify(r))
+  expect(await page.getByRole('button', { name: 'Search' }).isVisible() && await page.getByRole('button', { name: 'Dark theme' }).isVisible(), 'icon buttons lost their names')
+  await ctx.close()
+})
+await check('visual: the filing timeline is drawn on phones and a tap shows the filing', async () => {
+  const { ctx, page } = await fresh({ width: 390, height: 844 })
+  await go(page, '/narrative')
+  const marks = page.locator('svg[aria-label^="Filing timeline"] g[role=button]')
+  expect(await marks.count() > 50, `markers ${await marks.count()}`)
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(sw <= 391, `page is ${sw}px wide`)
+  await marks.first().click()
+  await page.getByRole('region', { name: 'Selected filing' }).waitFor({ timeout: 3000 }).catch(() => {})
+  expect(await page.getByRole('region', { name: 'Selected filing' }).isVisible(), 'no filing shown')
   await ctx.close()
 })
 

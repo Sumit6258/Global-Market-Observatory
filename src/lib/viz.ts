@@ -129,3 +129,10 @@ export function nextInDirection(pts: Spot[], from: string, dir: Dir, byRow = fal
   const nearestRow = others.reduce((b, p) => (primary(p) < primary(b) ? p : b)).row
   return best(others.filter(p => p.row === nearestRow), dx)
 }
+
+// How many rows of a long list to render: a page at a time, but always far enough to include the selected row.
+export const LIST_PAGE = 20
+export function visibleCount(total: number, shown: number, selectedIndex = -1) {
+  const n = Math.max(LIST_PAGE, shown)
+  return Math.min(total, selectedIndex >= n ? selectedIndex + 1 : n)
+}

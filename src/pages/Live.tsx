@@ -1,12 +1,11 @@
 import { Link } from 'react-router-dom'
 import { PERIODS } from '../config'
-import { ago, effStatus, etTime, itemText, useData, useStatus, type FilingsFile } from '../data'
+import { ago, effStatus, etTime, itemText, useData, useStatus, type FilingsFile, type FxFile } from '../data'
 import { retDate } from '../engine'
 import { Chg, Tag } from '../ui'
 import { ActivityBars, TimeChart } from '../lib/vizcharts'
 import { Failed, Loading } from '../lib/page'
 
-interface FxFile { asOf: string; retrievedAt: string; dates: string[]; values: number[] }
 
 export function Fx() {
   const { data, error, loading, reload } = useData<FxFile>('fx.json')

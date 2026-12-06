@@ -164,7 +164,9 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
   const tickers = [...new Set(events.map(e => e.ticker))].sort()
   const layerOf = (t: string) => ENTITIES.find(x => x.research === t)?.memberships[0].layer ?? 0
   const groups = group === 'layer' ? layerGroups(tickers, layerOf, LAYERS) : [{ head: '', tickers }]
-  const L = 66, R = 12, T = 26, RH = 30, HH = 22
+  // Phones get a tighter label column and rows, and a tick every four weeks so the dates stay readable.
+  const tight = w < 600
+  const L = tight ? 58 : 66, R = tight ? 8 : 12, T = 26, RH = tight ? 28 : 30, HH = 22
   let y = T
   const rows: { ticker?: string; head?: string; y: number }[] = []
   for (const g of groups) { if (g.head) { rows.push({ head: g.head, y }); y += HH } for (const t of g.tickers) { rows.push({ ticker: t, y }); y += RH } }
@@ -172,7 +174,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
   const t0 = Date.parse(`${from}T00:00:00Z`), t1 = Date.parse(`${to}T00:00:00Z`) + 864e5
   const X = (t: number) => L + ((t - t0) / (t1 - t0)) * (w - L - R)
   const weeksT: number[] = []
-  for (let t = t0; t <= t1; t += 14 * 864e5) weeksT.push(t)
+  for (let t = t0; t <= t1; t += (tight ? 28 : 14) * 864e5) weeksT.push(t)
   // Filings on the same day for one company keep their exact date and are spread vertically instead.
   const perDay = new Map<string, number>()
   for (const e of events) perDay.set(`${e.ticker}|${e.filed}`, (perDay.get(`${e.ticker}|${e.filed}`) ?? 0) + 1)
@@ -214,7 +216,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
           )
         })}
       </svg>
-      <p className="focusline" aria-hidden="true">{info || 'Tab into the timeline, then use the arrow keys to move between filings.'}</p>
+      <p className="focusline" aria-hidden="true">{info || (tight ? 'Tap a marker to read the filing.' : 'Tab into the timeline, then use the arrow keys to move between filings.')}</p>
       <p className="keyrow"><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8" /></svg> 8-K current report</span><span><svg width="14" height="14"><rect x="2.6" y="2.6" width="8.8" height="8.8" className="shape kq" /></svg> 10-Q quarterly</span><span><svg width="16" height="16"><path d="M8 1L15 8L8 15L1 8Z" className="shape kk" /></svg> 10-K annual</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8 am" /></svg> hollow means an amendment</span></p>
     </div>
   )

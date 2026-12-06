@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { BASKETS, MARKETS, PERIODS, SECTORS, brand } from '../config'
 import { basket, demoSeries, localTime, ret, session } from '../engine'
 import { Chg, SourceLine, Tag } from '../ui'
-import { ago, useStatus } from '../data'
+import { ago, useData, useStatus, type FilingsFile, type FundFile, type FxFile } from '../data'
+import { retDate as monthRet } from '../engine'
+import { filingsWindow, newestFiling, pulseSummary } from '../lib/glance'
 import { Activity, Changes, Fx } from './Live'
 import Glance from './Glance'
 import { usePageTitle } from '../lib/page'
@@ -29,7 +31,7 @@ export default function Pulse() {
         <div>
           <p className="mute">{now.toLocaleDateString(undefined, { dateStyle: 'full' })}</p>
           <h1>{brand.tagline}</h1>
-          <p className="lede">No verified market summary is available, because no licensed price provider is connected. <Link to="/methodology/limitations/no-live-data">See the limitation</Link>.</p>
+          <Summary />
         </div>
         <div className="sessions">
           {KEYS.map(k => <p key={k}><b>{MARKETS[k].name}</b>, {localTime(MARKETS[k].tz, now)}<br /><span className="mute">{session(MARKETS[k], now)}</span></p>)}
@@ -64,6 +66,24 @@ export default function Pulse() {
 
 // The visitor's pinned companies, newest annual figures and latest filing. Hidden behind one line until something is pinned.
 const PULSE_ROWS = 6
+function Summary() {
+  const fx = useData<FxFile>('fx.json').data, fil = useData<FilingsFile>('filings.json').data, fu = useData<FundFile>('fundamentals.json').data
+  const events = fil?.events ?? []
+  const to = fil ? [fil.retrievedAt.slice(0, 10), ...events.map(e => e.filed)].sort().pop() as string : ''
+  const lines = pulseSummary({
+    fx: fx && fx.values.length ? { value: fx.values[fx.values.length - 1], asOf: fx.asOf, monthChange: monthRet(fx.dates, fx.values, '1 Month') } : null,
+    filings: fil ? filingsWindow(events, to) : null,
+    newest: newestFiling(events),
+    covered: fu?.companies.length ?? 0,
+  })
+  return (
+    <>
+      {lines.length ? <p className="lede summary">{lines.join(' ')}</p> : <p className="lede summary mute">Loading the latest data.</p>}
+      <p className="note">Stock prices, indices and sector moves are not shown: no licensed price source is connected. <Link to="/methodology/limitations/no-live-data">Why</Link></p>
+    </>
+  )
+}
+
 function MyCompanies() {
   const { list } = useWatchlist()
   const { data, covered } = useWatchData()

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ago, categoriesOf, effStatus, useData, useStatus, type FilingsFile, type FundFile } from '../data'
+import { ago, categoriesOf, effStatus, useData, useStatus, type FilingsFile, type FundFile, type FxFile } from '../data'
 import { retDate } from '../engine'
 import { Chg, Tag } from '../ui'
 import { filingsWindow, leader, newestFiling } from '../lib/glance'
@@ -7,7 +7,6 @@ import { Loading, reduceMotion } from '../lib/page'
 import { show } from '../lib/statement'
 import { evKey } from '../lib/vizcharts'
 
-interface FxFile { asOf: string; retrievedAt: string; dates: string[]; values: number[] }
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 function Sparkline({ values, label }: { values: number[]; label: string }) {

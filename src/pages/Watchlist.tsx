@@ -13,14 +13,14 @@ import { parseShared, sameList, sharePath, useWatchlist } from '../lib/watchlist
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 // Annual revenue as small bars, oldest to newest, scaled to the company's own largest year. A missing year is a gap.
-function RevenueStrip({ c }: { c: FundCo }) {
+export function RevenueStrip({ c, big = false }: { c: FundCo; big?: boolean }) {
   const pts = seriesOf(yearsOf(c), 'revenue', 'metrics')
   const max = Math.max(0, ...pts.map(p => p.v ?? 0))
   if (!pts.length || !(max > 0)) return <span className="mute">No revenue history</span>
   const w = 14, gap = 4, H = 34
   const label = `${c.company} annual revenue, oldest to newest: ${pts.map(p => `fiscal year ended ${p.x} ${p.v === null ? 'not reported' : shortUsd(p.v)}`).join('; ')}.`
   return (
-    <svg className="revstrip" viewBox={`0 0 ${pts.length * (w + gap) - gap} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMinYMax meet">
+    <svg className={big ? 'revstrip big' : 'revstrip'} viewBox={`0 0 ${pts.length * (w + gap) - gap} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMinYMax meet">
       {pts.map((p, i) => {
         const h = p.v === null || p.v <= 0 ? 0 : Math.max(2, (p.v / max) * H)
         return h ? <rect key={p.x} x={i * (w + gap)} y={H - h} width={w} height={h} className={i === pts.length - 1 ? 'last' : undefined} /> : <rect key={p.x} x={i * (w + gap)} y={H - 1} width={w} height={1} className="gap" />

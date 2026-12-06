@@ -14,7 +14,7 @@ describe('search index', () => {
     expect(new Set(items.map(i => i.id)).size).toBe(items.length)
   })
   it('only links to routes that exist', () => {
-    const ok = /^\/(technology|technology-ecosystem|narrative|companies|compare|methodology|company\/[A-Z.]+)?([/?].*)?$|^\/$/
+    const ok = /^\/(technology|technology-ecosystem|narrative|companies|compare|watchlist|methodology|company\/[A-Z.]+)?([/?].*)?$|^\/$/
     for (const i of items) expect(i.to, i.id).toMatch(ok)
   })
   it('uses the SEC company list when it is available', () => {

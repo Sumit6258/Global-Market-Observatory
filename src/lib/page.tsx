@@ -33,11 +33,11 @@ export function BackToTop() {
 }
 
 // Copies the address of the current view. State lives in the address, so the link reopens the same view.
-export function CopyLink({ label = 'Copy link to this view' }: { label?: string }) {
+export function CopyLink({ label = 'Copy link to this view', url: given }: { label?: string; url?: string }) {
   const [msg, setMsg] = useState('')
   const done = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500) }
   const copy = async () => {
-    const url = window.location.href
+    const url = given ?? window.location.href
     try { await navigator.clipboard.writeText(url); done('Link copied.'); return } catch { /* fall back below */ }
     try {
       const t = document.createElement('textarea')

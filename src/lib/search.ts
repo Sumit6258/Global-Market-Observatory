@@ -17,6 +17,7 @@ const PAGES: [string, string, string, string[]][] = [
   ['/narrative', 'Narrative', 'A timeline of SEC filings', ['filings', 'timeline', '8-K', '10-K', '10-Q', 'edgar']],
   ['/companies', 'Companies', 'Directory of the 21 US companies with research pages', ['directory']],
   ['/compare', 'Compare', 'Up to four companies over six fiscal years', ['comparison', 'companies']],
+  ['/watchlist', 'My companies', 'Companies you pinned, kept in this browser', ['watchlist', 'pinned', 'pins', 'favourites', 'favorites', 'starred', 'saved']],
   ['/methodology', 'Methodology', 'Data sources, freshness and known limitations', ['methods', 'data sources']],
   ['/methodology/sources/registry', 'Data sources', 'Where each figure comes from', ['frankfurter', 'sec', 'edgar']],
   ['/methodology/freshness/ledger', 'Data freshness', 'When each dataset was last refreshed', ['ledger', 'stale']],

@@ -7,6 +7,8 @@ import { ago, useStatus } from '../data'
 import { Activity, Changes, Fx } from './Live'
 import Glance from './Glance'
 import { usePageTitle } from '../lib/page'
+import { useWatchlist } from '../lib/watchlist'
+import { WatchRows, useWatchData } from './Watchlist'
 
 type MK = 'india' | 'us'
 const KEYS: MK[] = ['india', 'us']
@@ -36,6 +38,7 @@ export default function Pulse() {
       </div>
 
       <Glance />
+      <MyCompanies />
 
       <Fx />
       <section>
@@ -56,6 +59,21 @@ export default function Pulse() {
         <p>USD/INR comes from <Link to="/methodology/sources/frankfurter">Frankfurter</Link> and filings from <Link to="/methodology/sources/sec-edgar">SEC EDGAR</Link>, refreshed on a schedule by GitHub Actions. {DEMO ? 'Synthetic DEMO figures are switched on in this build.' : 'No price panels are shown because no licensed price source is connected.'} <Link to="/methodology">Open Methodology and Data Sources</Link> for the registry, the freshness ledger and known limitations.</p>
       </section>
     </>
+  )
+}
+
+// The visitor's pinned companies, newest annual figures and latest filing. Hidden behind one line until something is pinned.
+const PULSE_ROWS = 6
+function MyCompanies() {
+  const { list } = useWatchlist()
+  const { data, covered } = useWatchData()
+  if (!list.length) return <p className="note w-hint">Pin companies with ☆ on their research pages or in the <Link to="/companies">directory</Link> to follow their filings and annual figures here. <Link to="/watchlist">My companies</Link></p>
+  return (
+    <section aria-labelledby="my-h">
+      <h2 id="my-h">My companies</h2>
+      {covered.length ? <WatchRows tickers={list} data={data} limit={PULSE_ROWS} /> : <p className="mute">Loading your companies.</p>}
+      <p className="note">{list.length > PULSE_ROWS ? `Showing ${PULSE_ROWS} of ${list.length}. ` : ''}Annual 10-K figures and SEC filings, not prices. Saved in this browser only. <Link to="/watchlist">Open My companies</Link> <Link to="/narrative?co=mine">Their filings</Link></p>
+    </section>
   )
 }
 

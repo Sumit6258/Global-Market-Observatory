@@ -7,6 +7,8 @@ import { SORT_KEYS, barPct, isNumericKey, nextDir, sortRows, type Row, type Sort
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { useQueryParam, useSetParams, useTextParam } from '../lib/urlstate'
+import { useWatchlist } from '../lib/watchlist'
+import { PinButton } from '../lib/pin'
 
 const COLS: [SortKey, string][] = [['company', 'Company'], ['ticker', 'Ticker'], ['layer', 'Technology layer'], ['fy', 'Latest fiscal year'], ['revenue', 'Revenue'], ['growth', 'Revenue growth'], ['margin', 'Operating margin']]
 const layerOf = (ticker: string) => { const e = ENTITIES.find(x => x.research === ticker); return e ? (LAYERS.find(l => l.n === e.memberships[0].layer)?.name ?? '') : '' }
@@ -23,6 +25,9 @@ export default function Companies() {
   const [sortQ] = useQueryParam('sort', 'company')
   const [dirQ] = useQueryParam('dir', 'asc')
   const [picked, setPicked] = useState<string[]>([])
+  const [mineQ, setMine] = useQueryParam('mine')
+  const { list: mine } = useWatchlist()
+  const mineOn = mineQ === '1'
   const sort: SortKey = (SORT_KEYS as string[]).includes(sortQ) ? (sortQ as SortKey) : 'company'
   const dir = dirQ === 'desc' ? 'desc' : 'asc'
   // Before the first profile refresh, the directory falls back to the fundamentals list.
@@ -33,11 +38,11 @@ export default function Companies() {
     return { ticker: c.ticker, company: c.company, industry: c.industry ?? '', layer: layerOf(c.ticker), fy: f?.fiscalYearEnd ?? null, revenue: f?.metrics.revenue ?? null, growth: f?.derived.revenueGrowth ?? null, margin: f?.derived.operatingMargin ?? null }
   })
   const keep = new Set(filterCompanies(list, q, country, industry).map(c => c.ticker))
-  const rows = sortRows(all.filter(r => keep.has(r.ticker) && (layer === 'All' || r.layer === layer)), sort, dir)
+  const rows = sortRows(all.filter(r => keep.has(r.ticker) && (layer === 'All' || r.layer === layer) && (!mineOn || mine.includes(r.ticker))), sort, dir)
   const maxRev = Math.max(0, ...all.map(r => r.revenue ?? 0)), maxMar = Math.max(0, ...all.map(r => Math.abs(r.margin ?? 0)))
   const layers = [...new Set(all.map(r => r.layer).filter(Boolean))].sort()
-  const filtered = !!(q || country !== 'All' || industry !== 'All' || layer !== 'All')
-  const clear = () => { setQ(''); setParams({ q: null, country: null, industry: null, layer: null }) }
+  const filtered = !!(q || country !== 'All' || industry !== 'All' || layer !== 'All' || mineOn)
+  const clear = () => { setQ(''); setParams({ q: null, country: null, industry: null, layer: null, mine: null }) }
   const toggle = (t: string) => setPicked(p => (p.includes(t) ? p.filter(x => x !== t) : p.length < 4 ? [...p, t] : p))
   const exportCsv = () => downloadText(`companies-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([
     ['Company', 'Ticker', 'Industry (SEC SIC)', 'Technology layer', 'Latest fiscal year end', 'Revenue (USD)', 'Revenue growth', 'Operating margin'],
@@ -59,6 +64,7 @@ export default function Companies() {
             {sel('Technology layer', layer, setLayer, layers)}
             {sel('Country', country, setCountry, opts('country'))}
             {sel('Industry', industry, setIndustry, opts('industry'))}
+            <div className="fbtn"><span aria-hidden="true">&nbsp;</span><button aria-pressed={mineOn} onClick={() => setMine(mineOn ? '' : '1')}><span aria-hidden="true">★ </span>My companies only{mine.length ? ` (${mine.length})` : ''}</button></div>
           </div>
           <div className="toolbar">
             <span className="note" role="status">{rows.length} of {list.length} companies, sorted by {COLS.find(c => c[0] === sort)?.[1].toLowerCase()} {dir === 'asc' ? (isNumericKey(sort) ? 'smallest first' : 'A to Z') : (isNumericKey(sort) ? 'largest first' : 'Z to A')}.</span>
@@ -71,6 +77,7 @@ export default function Companies() {
               <caption className="sr-only">Companies. Each column heading is a button that sorts the table.</caption>
               <thead>
                 <tr>
+                  <th scope="col"><span className="sr-only">Pinned to My companies</span></th>
                   <th scope="col"><span className="sr-only">Compare</span></th>
                   {COLS.map(([k, label]) => (
                     <th key={k} scope="col" aria-sort={sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={isNumericKey(k) ? 'dnum' : undefined}>
@@ -82,6 +89,7 @@ export default function Companies() {
               <tbody>
                 {rows.map(r => (
                   <tr key={r.ticker} className={picked.includes(r.ticker) ? 'pick' : undefined}>
+                    <td className="pincell"><PinButton ticker={r.ticker} name={r.company} compact /></td>
                     <td><label className="cb"><input type="checkbox" aria-label={`Compare ${r.company}`} checked={picked.includes(r.ticker)} disabled={!picked.includes(r.ticker) && picked.length >= 4} onChange={() => toggle(r.ticker)} /></label></td>
                     <th scope="row"><Link to={companyPath(r.ticker)}>{r.company}</Link></th>
                     <td>{r.ticker}</td>
@@ -95,7 +103,7 @@ export default function Companies() {
               </tbody>
             </table>
           </div>
-          {!rows.length && <p>No company matches. <button className="tool" onClick={clear}>Clear filters</button></p>}
+          {!rows.length && (mineOn && !mine.length ? <p>No companies are pinned yet. Use ☆ in the first column to pin one. <button className="tool" onClick={() => setMine('')}>Show all companies</button></p> : <p>No company matches. <button className="tool" onClick={clear}>Clear filters</button></p>)}
           <p className="note">Revenue is the latest annual 10-K figure. Bars are drawn to scale against all 21 companies, and a company with no figure shows n/a and no bar. Technology layer is the company’s primary layer in the <Link to="/technology-ecosystem">ecosystem registry</Link>.</p>
           {picked.length > 0 && (
             <div className="cmpbar" role="region" aria-label="Comparison selection">

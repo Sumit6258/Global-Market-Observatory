@@ -7,6 +7,7 @@ import { show, yearsOf } from '../lib/statement'
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { parseList, useQueryParam } from '../lib/urlstate'
+import { useWatchlist } from '../lib/watchlist'
 
 const usd = (v: number) => show(v, 'usd'), pct = (v: number) => show(v, 'pct')
 const METRICS: { id: string; key: string; label: string; unit: string; fmt: (v: number) => string; indexed?: boolean; note: string }[] = [
@@ -50,6 +51,7 @@ export default function Compare() {
     ['Fiscal year (aligned by order, not by date)', ...series.flatMap(s => [`${s.id} ${m.label} (${m.unit})`, `${s.id} fiscal year end`])],
     ...LABELS.map((l, i) => [l, ...series.flatMap(s => [s.values[i], s.ends[i]])]),
   ]))
+  const mine = useWatchlist().list.filter(t => cos.some(c => c.ticker === t))
   const toggle = (t: string) => setSel(sel.includes(t) ? sel.filter(x => x !== t) : sel.length < 4 ? [...sel, t] : sel)
   return (
     <section className="first">
@@ -57,7 +59,12 @@ export default function Compare() {
       <p className="lede">Compare up to four companies over their last six fiscal years, using figures from their annual SEC filings. This compares reported results, not share prices.</p>
       {!data ? (loading ? <Loading h={420} label="Loading fundamentals" /> : <Failed what="The fundamentals" error={error} onRetry={reload} />) : (
         <>
-          <div className="seg" role="group" aria-label="Presets">{PRESETS.map(([n, t]) => <button key={n} onClick={() => setSel(t.filter(x => cos.some(c => c.ticker === x)))}>{n}</button>)}</div>
+          <div className="seg" role="group" aria-label="Presets">
+            {mine.length > 0 && <button className="mine" onClick={() => setSel(mine.slice(0, 4))}><span aria-hidden="true">★ </span>My companies</button>}
+            {PRESETS.map(([n, t]) => <button key={n} onClick={() => setSel(t.filter(x => cos.some(c => c.ticker === x)))}>{n}</button>)}
+          </div>
+          {mine.length > 4 && <p className="note">The My companies preset uses the first four of your {mine.length} pinned companies.</p>}
+          {!mine.length && <p className="note">Pin companies to add a My companies preset here. <Link to="/watchlist">My companies</Link></p>}
           <details className="pickco" key={narrow ? 'closed' : 'open'} open={!narrow}>
             <summary>Choose companies ({sel.length} of 4: {sel.join(', ') || 'none'})</summary>
             <div className="seg" role="group" aria-label="Choose up to four companies">

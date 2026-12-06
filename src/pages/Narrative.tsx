@@ -5,6 +5,7 @@ import { ActivityBars, FilingTimeline, evKey, useNarrow } from '../lib/vizcharts
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { useQueryParam, useSetParams } from '../lib/urlstate'
+import { useWatchlist } from '../lib/watchlist'
 
 const FORMS = ['8-K', '8-K/A', '10-K', '10-K/A', '10-Q', '10-Q/A']
 
@@ -33,13 +34,16 @@ export default function Narrative() {
   const [pickQ, setPick] = useQueryParam('f')
   const [byQ, setBy] = useQueryParam('by', 'company')
   const setParams = useSetParams()
+  const { list: mine } = useWatchlist()
   const events = data?.events ?? []
   const companies = [...new Set(events.map(e => e.ticker))].sort()
-  const co = companies.includes(coQ) ? coQ : 'All', form = FORMS.includes(formQ) ? formQ : 'All', cat = CATEGORY_NAMES.includes(catQ) ? catQ : 'All'
+  // co=mine filters to the pinned companies. With nothing pinned it shows everything and says so.
+  const mineOn = coQ === 'mine' && mine.length > 0
+  const co = mineOn ? 'mine' : companies.includes(coQ) ? coQ : 'All', form = FORMS.includes(formQ) ? formQ : 'All', cat = CATEGORY_NAMES.includes(catQ) ? catQ : 'All'
   const group: 'company' | 'layer' = byQ === 'layer' ? 'layer' : 'company'
   const to = data ? [data.retrievedAt.slice(0, 10), ...events.map(e => e.filed)].sort().pop() as string : ''
   const week = data && weekBuckets([], data.since, to).some(b => b.week === weekQ) ? weekQ : null
-  const base = events.filter(e => (co === 'All' || e.ticker === co) && (form === 'All' || e.form === form) && (cat === 'All' || categoriesOf(e).includes(cat)))
+  const base = events.filter(e => (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && (cat === 'All' || categoriesOf(e).includes(cat)))
   const inWeek = (e: Filing) => !week || weekStart(e.filed) === week
   const list = base.filter(inWeek)
   const chosen = events.find(e => evKey(e) === pickQ)
@@ -59,13 +63,14 @@ export default function Narrative() {
       {!data ? (loading ? <Loading h={420} label="Loading filings" /> : <Failed what="The filings" error={error} onRetry={reload} />) : (
         <>
           <details className="pickco" key={narrow ? 'closed' : 'open'} open={!narrow}>
-            <summary>Filters ({[co, form, cat].filter(v => v !== 'All').length ? [co, form, cat].filter(v => v !== 'All').join(', ') : 'all filings'})</summary>
+            <summary>Filters ({[co === 'mine' ? 'My companies' : co, form, cat].filter(v => v !== 'All').length ? [co === 'mine' ? 'My companies' : co, form, cat].filter(v => v !== 'All').join(', ') : 'all filings'})</summary>
             <div className="filters">
-              {sel('Company', co, setCo, companies)}
+              <label>Company<select value={co} onChange={e => setCo(e.target.value)}><option>All</option>{mine.length > 0 && <option value="mine">My companies ({mine.length})</option>}{companies.map(o => <option key={o}>{o}</option>)}</select></label>
               {sel('Filing type', form, setForm, FORMS)}
               {sel('Category', cat, setCat, CATEGORY_NAMES)}
             </div>
           </details>
+          {coQ === 'mine' && !mine.length && <p className="note" role="status">No companies are pinned in this browser, so every filing is shown. <Link to="/watchlist">Pin companies</Link></p>}
           <div className="toolbar">
             {active && <button className="tool" onClick={reset}>Reset filters</button>}
             <button className="tool" onClick={exportCsv}>Download CSV ({list.length})</button>

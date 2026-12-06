@@ -14,6 +14,8 @@ import Ecosystem from './pages/Ecosystem'
 import Company from './pages/Company'
 import Compare from './pages/Compare'
 import NotFound from './pages/NotFound'
+import Watchlist from './pages/Watchlist'
+import { useWatchlist } from './lib/watchlist'
 
 // Hash routing keeps direct refreshes working on GitHub Pages. The single-file preview uses in-memory routing.
 const R = ({ children }: { children: ReactNode }) => (import.meta.env.VITE_PREVIEW ? <MemoryRouter>{children}</MemoryRouter> : <HashRouter>{children}</HashRouter>)
@@ -21,6 +23,11 @@ const R = ({ children }: { children: ReactNode }) => (import.meta.env.VITE_PREVI
 // A page changes when its first part changes. Selecting a company inside the ecosystem, or a section of the Methodology, is not a new page.
 const routeKey = (p: string) => { const s = p.split('/').filter(Boolean); return s[0] === 'company' ? s.slice(0, 2).join('/') : (s[0] ?? '') }
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
+function MyNav() {
+  const { list } = useWatchlist()
+  return <NavLink to="/watchlist">My companies{list.length ? <span className="count"> <span className="sr-only">(</span>{list.length}<span className="sr-only"> pinned)</span></span> : null}</NavLink>
+}
 
 function Shell({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
@@ -79,6 +86,7 @@ function Shell({ children }: { children: ReactNode }) {
             <NavLink to="/narrative">Narrative</NavLink>
             <NavLink to="/companies">Companies</NavLink>
             <NavLink to="/compare">Compare</NavLink>
+            <MyNav />
           </nav>
           <div className="util">
             <button className="search-btn icon" onClick={() => setPal(true)} title={`Search (${mac ? '⌘K' : 'Ctrl K'})`} aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
@@ -122,6 +130,7 @@ export default function App() {
           <Route path="/companies" element={<Companies />} />
           <Route path="/company/:ticker" element={<Company />} />
           <Route path="/compare" element={<Compare />} />
+          <Route path="/watchlist" element={<Watchlist />} />
           <Route path="/methodology" element={<Methodology />} />
           <Route path="/methodology/:kind/:id" element={<Methodology />} />
           <Route path="*" element={<NotFound />} />

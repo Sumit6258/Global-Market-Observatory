@@ -12,6 +12,7 @@ A static financial-research site (React, TypeScript, Vite) on GitHub Pages, refr
 | US annual fundamentals and ratios from SEC XBRL company facts | Implemented, data verified in the repository: 21 of 21 companies, six fiscal years each, with filing accession numbers |
 | Company research pages and directory (statements, history charts, filings, provenance) for the 21 covered companies | Implemented. Six-year history and profiles checked on the real refresh output |
 | Technology and AI ecosystem (seven layers, 56 companies and organisations, 136 role classifications, 21 relationships) | Implemented and browser-tested. Every entry names a source. 4 of 136 role classifications and 2 of 21 relationships are checked against the company's own pages, and the Ecosystem page marks which; the rest are identified but not yet checked |
+| My companies: pin companies, kept in this browser only (no account), shown on Pulse, starred in the directory, a Narrative filter, a Compare preset, shareable links | Implemented and browser-tested. Shows annual 10-K figures and filings; prices and daily movement need a licensed price source |
 | US prices, market capitalisation, P/E, baskets, sector landscape | Not implemented, need a licensed price source |
 
 Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`, and only those builds list the DEMO fixture generator as a source.
@@ -25,13 +26,13 @@ Nothing synthetic ships to production. Synthetic figures exist only in developme
 3. Actions, Refresh data, Run workflow.
 
 ## Develop
-`npm ci`, `npm test`, `npm run dev`, `npm run build`. Add `VITE_DEMO=1` only for local development.
+`npm ci`, `npm test`, `npm run test:browser`, `npm run dev`, `npm run build`. Add `VITE_DEMO=1` only for local development.
 
 ## Licensing
 Exchange data is licensed. TrueData states that its data is for personal or internal use and that public display needs written approval from the exchanges and the vendor, with delayed data only. Until such a licence exists, Indian prices stay unavailable. Frankfurter blended rates are free to use. SEC filings are public and the SEC fair-access limit applies.
 
 ## Known limitations and roadmap
-See the Methodology page for every known limitation. Still to come: a My Companies watchlist kept in the browser, more visual exploration built on the data already published, and price-based features (indices, sector performance, baskets, price comparison, Indian markets) once a licensed price source with public-display rights is connected.
+See the Methodology page for every known limitation. Still to come: more visual exploration built on the data already published, and price-based features (indices, sector performance, baskets, price comparison, Indian markets) once a licensed price source with public-display rights is connected.
 
 ## Custom domain (permanent)
 The production site is https://globalmarkets.sumitsuman.com/, served from the domain root by GitHub Pages. Do not change this.
@@ -60,13 +61,14 @@ The production site is https://globalmarkets.sumitsuman.com/, served from the do
 ## Interaction and accessibility
 | Feature | How it works |
 |---|---|
+| My companies | The ☆ button on a research page, in the directory or on the My companies page pins a company. The list is stored in this browser under `gmo:watchlist:v1` and other open tabs follow changes. A shared link (`#/watchlist?w=MSFT,NVDA`) is never applied without a choice: use it, add it, or replace the list. Tickers the site does not cover are named and left out. |
 | Search | Ctrl or Cmd plus K, or "/", or the magnifier in the header. Searches the 21 covered companies, all ecosystem companies, the seven layers, the industries and the pages. Arrow keys move, Enter opens, Esc closes. |
-| Shareable views | The state of a view is kept in the address after the #, so a copied link reopens it. Compare: `c` (up to four tickers, or `none`) and `m` (measure). Companies: `q`, `layer`, `country`, `industry`, `sort`, `dir`. Narrative: `co`, `form`, `cat`, `week`, `f` (selected filing), `by`. USD/INR chart: `r` (1M, 3M, 6M, YTD, 1Y, 5Y, or a zoomed period such as `2026-03-02_2026-05-04`). Fundamentals map: `x`, `y`. Unknown values in a hand-edited address are ignored. |
+| Shareable views | The state of a view is kept in the address after the #, so a copied link reopens it. Compare: `c` (up to four tickers, or `none`) and `m` (measure). Companies: `q`, `layer`, `country`, `industry`, `sort`, `dir`, `mine`. My companies: `w` (a shared list). Narrative: `co` (a ticker, or `mine` for My companies), `form`, `cat`, `week`, `f` (selected filing), `by`. USD/INR chart: `r` (1M, 3M, 6M, YTD, 1Y, 5Y, or a zoomed period such as `2026-03-02_2026-05-04`). Fundamentals map: `x`, `y`. Unknown values in a hand-edited address are ignored. |
 | Downloads | CSV for the USD/INR range shown, the company directory view, the filtered filings list, the comparison, the fundamentals map, and each company statement. |
 | Charts and the keyboard | The timeline, weekly bars and fundamentals map are each one Tab stop, then arrow keys move between items, Enter selects and Esc clears. On the USD/INR chart the arrow keys read values, Shift with an arrow selects a period, Enter zooms. |
 | Page changes | Every page sets its own title, a skip link is the first Tab stop, a new page scrolls to the top and moves focus to the content, and an unknown address shows a 404 page. |
 
-Tested in an automated browser (Chromium) with 98 interaction checks, an axe scan of 11 routes at desktop and phone width with no violations, and layout checks at seven widths. Not tested on physical touch devices or in Safari or Firefox.
+`npm run test:browser` builds the site with the production base path, serves it and runs the browser suite in Chromium: the My companies flows, regression checks for search, shareable views, charts, downloads, titles, the skip link, the theme and the phone menu, a layout check at seven widths (320 to 1440 px) on every route, and axe scans of 14 routes in light and dark themes at desktop and phone width, with and without pinned companies. It needs a Chromium for Playwright (`npx playwright install chromium`, or `CHROME_PATH` pointing at an installed Chrome) and is not part of `npm test`, so the deploy does not depend on it. Not tested on physical touch devices or in Safari or Firefox.
 
 Every chart is drawn only from the data files the pipeline fetched (SEC filings, SEC XBRL fundamentals, Frankfurter FX). A company with a missing figure shows a gap or is named as not plotted; nothing is estimated. The timeline covers SEC filings only. Charts were tested with a mouse and keyboard in an emulated browser, not on a physical touch device.
 

@@ -1,5 +1,5 @@
 export const brand = { name: 'Global Market Observatory', tagline: 'Markets are moving. Understand what is behind them.' }
-export const REVIEWED = '2026-11-13'
+export const REVIEWED = '2026-12-06'
 export const MIN_COVERAGE = 0.8
 
 export type Status = 'LIVE' | 'DELAYED' | 'END-OF-DAY' | 'HISTORICAL' | 'STALE' | 'UNAVAILABLE' | 'DEMO'
@@ -79,5 +79,6 @@ export const LIMITATIONS = [
   { id: 'fundamentals', text: 'Fundamentals are annual 10-K figures only. There are no quarterly or trailing-twelve-month values, total debt is shown as reported long-term debt (noncurrent), and ratios use year-end balances. They are filings, not a price feed.', affects: 'US fundamentals', status: 'Temporary' },
   { id: 'company-pages', text: 'Company pages show annual statements, up to six consecutive fiscal years, and the last 120 days of filings. A business description needs a verified text source that the SEC data in use does not provide, so none is shown. There are no prices, P/E ratios or market capitalisation until a licensed price source exists.', affects: 'Company pages', status: 'Temporary' },
   { id: 'registry-coverage', text: 'Ecosystem counts, bar lengths and treemap areas are registry coverage: how many role memberships and unique companies the project has reviewed. They are not market size, revenue, valuation or capability, and a company with several roles appears in each of its categories.', affects: 'Ecosystem visualizations', status: 'Permanent' },
+  { id: 'watchlist', text: 'My companies is kept only in this browser (localStorage). There is no account, it is not synced between devices or browsers, and clearing site data removes it. It shows annual filings and fundamentals; prices and daily movement need a licensed price source.', affects: 'My companies', status: 'Permanent' },
   { id: 'advice', text: 'This platform provides financial information and research, not individualized investment advice.', affects: 'Everything', status: 'Permanent' },
 ]

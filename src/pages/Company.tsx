@@ -9,6 +9,7 @@ import { Loading, SectionNav, usePageTitle } from '../lib/page'
 import { metricOf } from '../lib/viz'
 import { ENTITIES } from '../data/technology-ecosystem'
 import { category } from '../lib/ecosystem'
+import { PinButton } from '../lib/pin'
 
 const FILTERS = ['All', '8-K', '10-Q', '10-K', 'Amendments']
 const href = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`)
@@ -60,7 +61,7 @@ export default function Company() {
     <>
       <section className="first" id="overview">
         <nav aria-label="Breadcrumb" className="crumbs"><Link to="/technology">Technology and AI</Link> / <Link to="/companies">Companies</Link> / {name}</nav>
-        <h1>{name} <span className="mute">({T})</span></h1>
+        <div className="titlerow"><h1>{name} <span className="mute">({T})</span></h1><PinButton ticker={T} name={name} /></div>
         <p><Link className="tool" to={`/compare?c=${T}`}>Compare {T} with other companies</Link></p>
         <dl className="facts">{facts.map(([k, v]) => <div className="fact" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       </section>

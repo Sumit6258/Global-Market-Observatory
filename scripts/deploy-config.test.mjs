@@ -15,6 +15,32 @@ test("the deploy workflow keeps PAGES_BASE_PATH: '/'", () => {
   assert.ok(!y.includes('/Global-Market-Observatory/'), 'the deploy workflow must not mention the repository sub-path')
 })
 
+// Each workflow file must hold its own job. On 2026-12-06 the refresh workflow was pasted into deploy.yml, which removed the Pages deploy.
+const stepIndex = (y, re) => y.split('\n').findIndex(l => re.test(l))
+
+test('deploy.yml is the GitHub Pages deploy: push to main, npm ci before test and build, official Pages actions', () => {
+  const y = read('.github/workflows/deploy.yml')
+  assert.match(y, /^name:\s*Deploy to GitHub Pages\s*$/m, 'deploy.yml must be the "Deploy to GitHub Pages" workflow')
+  assert.match(y, /^\s*push:\s*$/m, 'deploy.yml must run on push')
+  assert.match(y, /branches:\s*\[\s*main\s*\]/, 'deploy.yml must run on pushes to main')
+  assert.match(y, /^\s*workflow_dispatch:/m, 'deploy.yml must keep workflow_dispatch, the data workflow starts it')
+  assert.ok(!/^\s*schedule:/m.test(y), 'deploy.yml must not be scheduled, refreshing data is the job of data.yml')
+  assert.match(y, /actions\/upload-pages-artifact@/, 'deploy.yml must upload the Pages artifact')
+  assert.match(y, /actions\/deploy-pages@/, 'deploy.yml must deploy with actions/deploy-pages')
+  const ci = stepIndex(y, /run:\s*npm ci\b/), t = stepIndex(y, /run:\s*npm test\b/), b = stepIndex(y, /run:\s*npm run build\b/)
+  assert.ok(ci >= 0 && t > ci && b > t, 'deploy.yml must run npm ci, then npm test, then npm run build')
+})
+
+test('data.yml refreshes data: installs dependencies before the tests and starts the deploy explicitly', () => {
+  const y = read('.github/workflows/data.yml')
+  assert.match(y, /^name:\s*Refresh data\s*$/m, 'data.yml must be the "Refresh data" workflow')
+  assert.match(y, /^\s*schedule:/m, 'data.yml must stay scheduled')
+  const ci = stepIndex(y, /run:\s*npm ci\b/), t = stepIndex(y, /run:\s*(node --test|npm test)\b/)
+  assert.ok(ci >= 0 && t > ci, 'data.yml must run npm ci before the tests, because the tests run a Vite build')
+  assert.match(y, /gh workflow run deploy\.yml/, 'data.yml must start the deploy, since commits made with GITHUB_TOKEN do not trigger it')
+  assert.ok(!/actions\/deploy-pages@/.test(y), 'data.yml must not deploy Pages itself')
+})
+
 test('the Vite config honours PAGES_BASE_PATH and never hard-codes the repository path', () => {
   const v = read('vite.config.ts')
   assert.match(v, /process\.env\.PAGES_BASE_PATH/)

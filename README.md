@@ -9,15 +9,15 @@ A static financial-research site (React, TypeScript, Vite) on GitHub Pages, refr
 | US filings for 21 companies: 8-K, 10-Q, 10-K and their amendments (SEC EDGAR) | Implemented, data verified in the repository |
 | Freshness ledger, STALE status, validation before publishing | Implemented |
 | Indian index and equity prices (NSE, BSE) | Not implemented, blocked by licensing |
-| US annual fundamentals and ratios from SEC XBRL company facts | Implemented, tested on fixtures only, needs its first real run to verify |
-| Company research pages and directory (statements, history charts, filings, provenance) | Implemented. Six-year history and profiles checked on the real refresh output; layout tested in a headless browser |
-| Technology and AI ecosystem (seven-layer map, directory, breakdown, relationships, India and US structure) | Implemented and browser-tested. Every entry names a source. A few role classifications and relationships are checked against the company's own pages, and the Ecosystem panel marks which; the rest are identified but not yet checked |
-| US prices, baskets, sector landscape | Not implemented, need a licensed price source |
+| US annual fundamentals and ratios from SEC XBRL company facts | Implemented, data verified in the repository: 21 of 21 companies, six fiscal years each, with filing accession numbers |
+| Company research pages and directory (statements, history charts, filings, provenance) for the 21 covered companies | Implemented. Six-year history and profiles checked on the real refresh output |
+| Technology and AI ecosystem (seven layers, 56 companies and organisations, 136 role classifications, 21 relationships) | Implemented and browser-tested. Every entry names a source. 4 of 136 role classifications and 2 of 21 relationships are checked against the company's own pages, and the Ecosystem page marks which; the rest are identified but not yet checked |
+| US prices, market capitalisation, P/E, baskets, sector landscape | Not implemented, need a licensed price source |
 
-Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`.
+Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`, and only those builds list the DEMO fixture generator as a source.
 
 ## Data refresh
-`.github/workflows/data.yml` runs twice a day and on demand. It runs the tests, fetches Frankfurter and SEC EDGAR, validates everything, writes `public/data/`, commits and then starts the deploy workflow explicitly (commits made with the default token do not trigger it). A failed or invalid source keeps its last good file and is reported in `public/data/meta/status.json`, which the Methodology page shows. Data is delayed or end-of-day, never real-time.
+`.github/workflows/data.yml` runs twice a day and on demand. It installs dependencies with `npm ci`, runs the tests, fetches Frankfurter and SEC EDGAR, validates everything, writes `public/data/`, commits and then starts the deploy workflow explicitly (commits made with the default token do not trigger it). A failed or invalid source keeps its last good file and is reported in `public/data/meta/status.json`, which the Methodology page shows. Data is delayed or end-of-day, never real-time.
 
 ## Setup
 1. Settings, Pages, Source: GitHub Actions.
@@ -31,13 +31,14 @@ Nothing synthetic ships to production. Synthetic figures exist only in developme
 Exchange data is licensed. TrueData states that its data is for personal or internal use and that public display needs written approval from the exchanges and the vendor, with delayed data only. Until such a licence exists, Indian prices stay unavailable. Frankfurter blended rates are free to use. SEC filings are public and the SEC fair-access limit applies.
 
 ## Known limitations and roadmap
-See the Methodology page. Next: SEC fundamentals with strict period validation, an Indian price source once licensed, and company pages.
+See the Methodology page for every known limitation. Still to come: a My Companies watchlist kept in the browser, more visual exploration built on the data already published, and price-based features (indices, sector performance, baskets, price comparison, Indian markets) once a licensed price source with public-display rights is connected.
 
 ## Custom domain (permanent)
 The production site is https://globalmarkets.sumitsuman.com/, served from the domain root by GitHub Pages. Do not change this.
 - `.github/workflows/deploy.yml` keeps `PAGES_BASE_PATH: '/'`, and `vite.config.ts` keeps reading it, so the production base is `/` and never `/Global-Market-Observatory/`.
 - When merging a ZIP, do not overwrite `.github/workflows/`, `vite.config.ts`, `tsconfig.json` or `package.json` unless the change is intended. Check with `git diff --stat -- .github vite.config.ts tsconfig.json package.json`, which should print nothing for a feature update.
 - `scripts/deploy-config.test.mjs` runs in `npm test`, and so in the deploy workflow before every build. It fails if the workflow or the Vite config lose the setting, or if a build with the repository name set does not produce `/assets/...` URLs and root-level `/data/*.json`.
+- The same test checks that each workflow file holds its own job: `deploy.yml` is the Pages deploy (push to `main`, `npm ci`, `npm test`, `npm run build`, upload and deploy), and `data.yml` is the scheduled refresh (`npm ci` before its tests, then `gh workflow run deploy.yml`). Copying one workflow into the other file fails the tests.
 - To check by hand: `PAGES_BASE_PATH=/ npm run build`, then open `dist/index.html` and confirm the script and stylesheet start with `/assets/`.
 
 ## Visualization status

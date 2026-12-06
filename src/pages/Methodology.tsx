@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { usePageTitle } from '../lib/page'
 import { Link, useParams } from 'react-router-dom'
-import { BASKETS, INDIA_COVERAGE, LEDGER, LIMITATIONS, MARKETS, METRICS, MIN_COVERAGE, REVIEWED, SOURCES, STATUS_RULES, type Status } from '../config'
+import { BASKETS, INDIA_COVERAGE, LEDGER, LIMITATIONS, MARKETS, METRICS, MIN_COVERAGE, REVIEWED, STATUS_RULES, visibleSources, type Status } from '../config'
 import { basket, hm, pct } from '../engine'
 import { Tag } from '../ui'
 import { registryStats } from '../lib/ecosystem'
@@ -51,7 +51,7 @@ export default function Methodology() {
           <h2>Data sources</h2>
           <div className="tbl" tabIndex={0} role="region" aria-label="Data sources"><table>
             <thead><tr><th>Source</th><th>Supplies</th><th>Access</th><th>Delay</th><th>Credentials</th><th>Terms</th><th>Redistribution</th><th>Terms reviewed</th><th>Known issues</th><th>Used by</th></tr></thead>
-            <tbody>{SOURCES.map(s => (
+            <tbody>{visibleSources(DEMO).map(s => (
               <tr key={s.id} id={`sources-${s.id}`} className={cl(`sources-${s.id}`)}>
                 <td>{s.name}</td><td>{s.supplies}</td><td>{s.access}</td><td>{s.delay}</td><td>{s.creds}</td><td>{s.terms}</td><td>{s.redistribution}</td><td>{s.reviewed}</td><td>{s.issues}</td><td>{s.features}</td>
               </tr>))}</tbody></table></div>

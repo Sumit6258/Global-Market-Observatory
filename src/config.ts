@@ -39,6 +39,9 @@ export const SOURCES = [
   { id: 'sec-edgar', name: 'SEC EDGAR (US filings)', supplies: 'Filing index for US-listed companies (8-K, 10-Q, 10-K and amendments) with links to the original documents, annual XBRL company facts for fundamentals, and company profiles (exchange, SEC industry code, website)', access: 'GitHub Actions snapshot twice a day, data.sec.gov JSON', delay: 'Filings appear as published, then up to one refresh cycle later', creds: 'None. A descriptive User-Agent with a contact email is required', terms: 'SEC fair-access policy, at most 10 requests per second', redistribution: 'Public filings, links to originals kept', reviewed: '2026-11-07', issues: 'US companies only', features: 'The Narrative, What Changed, US fundamentals, company pages' },
   { id: 'frankfurter', name: 'Frankfurter (blended central-bank reference rates)', supplies: 'USD/INR daily rate and five-year history', access: 'GitHub Actions snapshot twice a day, api.frankfurter.dev v2', delay: 'Daily rates, not intraday', creds: 'None', terms: 'Free to use. Blended rates are the provider’s own calculation', redistribution: 'Permitted for blended rates', reviewed: '2026-11-07', issues: 'Daily rates only, and recent decimals can shift as data is revised', features: 'USD/INR panel' },
 ]
+// The DEMO fixture generator only exists in builds made with VITE_DEMO=1, so production never lists it as a source.
+export const visibleSources = (demo: boolean) => SOURCES.filter(s => demo || s.id !== 'demo-fixtures')
+
 export const LEDGER: { ds: string; src: string; st: Status }[] = [
   { ds: 'India indices', src: 'demo-fixtures', st: 'DEMO' },
   { ds: 'US indices', src: 'demo-fixtures', st: 'DEMO' },
@@ -68,7 +71,7 @@ export const LIMITATIONS = [
   { id: 'no-live-data', text: 'No licensed price source is connected, so index, sector, basket and company price panels are hidden on the live site. Builds made with VITE_DEMO=1 show synthetic figures for development only.', affects: 'Price panels', status: 'Temporary' },
   { id: 'static-realtime', text: 'A no-credential static site cannot guarantee real-time data. Labels reflect what each provider actually delivers.', affects: 'All market data', status: 'Permanent' },
   { id: 'holidays', text: 'Exchange holiday calendars are not loaded, so session status cannot detect holidays.', affects: 'Session status', status: 'Temporary' },
-  { id: 'classification', text: 'Ecosystem classifications and relationships are project judgements. Their sources are identified but not yet checked against them, uncertain memberships are flagged, and basket membership is a draft.', affects: 'Technology and AI, baskets', status: 'Temporary' },
+  { id: 'classification', text: 'Ecosystem classifications and relationships are project judgements. Every entry names a source, but only a few have been checked against it so far (the Ecosystem page marks which), uncertain memberships are flagged, and basket membership is a draft.', affects: 'Technology and AI, baskets', status: 'Temporary' },
   { id: 'baskets', text: 'Baskets with membership chosen today carry survivorship and hindsight bias when back-tested. They are not official indices.', affects: 'Baskets', status: 'Permanent' },
   { id: 'fx', text: 'FX comes from daily reference rates, so there is no intraday or live FX. Cross-currency comparison is not built yet.', affects: 'Comparisons', status: 'Temporary' },
   { id: 'events', text: 'Events are US SEC filings only. Indian filings, news and economic events are not covered, and a filing’s timing is never presented as causation.', affects: 'The Narrative', status: 'Temporary' },

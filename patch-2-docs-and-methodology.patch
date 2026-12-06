@@ -1,0 +1,112 @@
+diff --git a/README.md b/README.md
+index 066858b..8218d31 100644
+--- a/README.md
++++ b/README.md
+@@ -9,15 +9,15 @@ A static financial-research site (React, TypeScript, Vite) on GitHub Pages, refr
+ | US filings for 21 companies: 8-K, 10-Q, 10-K and their amendments (SEC EDGAR) | Implemented, data verified in the repository |
+ | Freshness ledger, STALE status, validation before publishing | Implemented |
+ | Indian index and equity prices (NSE, BSE) | Not implemented, blocked by licensing |
+-| US annual fundamentals and ratios from SEC XBRL company facts | Implemented, tested on fixtures only, needs its first real run to verify |
+-| Company research pages and directory (statements, history charts, filings, provenance) | Implemented. Six-year history and profiles checked on the real refresh output; layout tested in a headless browser |
+-| Technology and AI ecosystem (seven-layer map, directory, breakdown, relationships, India and US structure) | Implemented and browser-tested. Every entry names a source. A few role classifications and relationships are checked against the company's own pages, and the Ecosystem panel marks which; the rest are identified but not yet checked |
+-| US prices, baskets, sector landscape | Not implemented, need a licensed price source |
++| US annual fundamentals and ratios from SEC XBRL company facts | Implemented, data verified in the repository: 21 of 21 companies, six fiscal years each, with filing accession numbers |
++| Company research pages and directory (statements, history charts, filings, provenance) for the 21 covered companies | Implemented. Six-year history and profiles checked on the real refresh output |
++| Technology and AI ecosystem (seven layers, 56 companies and organisations, 136 role classifications, 21 relationships) | Implemented and browser-tested. Every entry names a source. 4 of 136 role classifications and 2 of 21 relationships are checked against the company's own pages, and the Ecosystem page marks which; the rest are identified but not yet checked |
++| US prices, market capitalisation, P/E, baskets, sector landscape | Not implemented, need a licensed price source |
+ 
+-Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`.
++Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`, and only those builds list the DEMO fixture generator as a source.
+ 
+ ## Data refresh
+-`.github/workflows/data.yml` runs twice a day and on demand. It runs the tests, fetches Frankfurter and SEC EDGAR, validates everything, writes `public/data/`, commits and then starts the deploy workflow explicitly (commits made with the default token do not trigger it). A failed or invalid source keeps its last good file and is reported in `public/data/meta/status.json`, which the Methodology page shows. Data is delayed or end-of-day, never real-time.
++`.github/workflows/data.yml` runs twice a day and on demand. It installs dependencies with `npm ci`, runs the tests, fetches Frankfurter and SEC EDGAR, validates everything, writes `public/data/`, commits and then starts the deploy workflow explicitly (commits made with the default token do not trigger it). A failed or invalid source keeps its last good file and is reported in `public/data/meta/status.json`, which the Methodology page shows. Data is delayed or end-of-day, never real-time.
+ 
+ ## Setup
+ 1. Settings, Pages, Source: GitHub Actions.
+@@ -31,13 +31,14 @@ Nothing synthetic ships to production. Synthetic figures exist only in developme
+ Exchange data is licensed. TrueData states that its data is for personal or internal use and that public display needs written approval from the exchanges and the vendor, with delayed data only. Until such a licence exists, Indian prices stay unavailable. Frankfurter blended rates are free to use. SEC filings are public and the SEC fair-access limit applies.
+ 
+ ## Known limitations and roadmap
+-See the Methodology page. Next: SEC fundamentals with strict period validation, an Indian price source once licensed, and company pages.
++See the Methodology page for every known limitation. Still to come: a My Companies watchlist kept in the browser, more visual exploration built on the data already published, and price-based features (indices, sector performance, baskets, price comparison, Indian markets) once a licensed price source with public-display rights is connected.
+ 
+ ## Custom domain (permanent)
+ The production site is https://globalmarkets.sumitsuman.com/, served from the domain root by GitHub Pages. Do not change this.
+ - `.github/workflows/deploy.yml` keeps `PAGES_BASE_PATH: '/'`, and `vite.config.ts` keeps reading it, so the production base is `/` and never `/Global-Market-Observatory/`.
+ - When merging a ZIP, do not overwrite `.github/workflows/`, `vite.config.ts`, `tsconfig.json` or `package.json` unless the change is intended. Check with `git diff --stat -- .github vite.config.ts tsconfig.json package.json`, which should print nothing for a feature update.
+ - `scripts/deploy-config.test.mjs` runs in `npm test`, and so in the deploy workflow before every build. It fails if the workflow or the Vite config lose the setting, or if a build with the repository name set does not produce `/assets/...` URLs and root-level `/data/*.json`.
++- The same test checks that each workflow file holds its own job: `deploy.yml` is the Pages deploy (push to `main`, `npm ci`, `npm test`, `npm run build`, upload and deploy), and `data.yml` is the scheduled refresh (`npm ci` before its tests, then `gh workflow run deploy.yml`). Copying one workflow into the other file fails the tests.
+ - To check by hand: `PAGES_BASE_PATH=/ npm run build`, then open `dist/index.html` and confirm the script and stylesheet start with `/assets/`.
+ 
+ ## Visualization status
+diff --git a/src/config.ts b/src/config.ts
+index a805dfa..2f09b26 100644
+--- a/src/config.ts
++++ b/src/config.ts
+@@ -39,6 +39,9 @@ export const SOURCES = [
+   { id: 'sec-edgar', name: 'SEC EDGAR (US filings)', supplies: 'Filing index for US-listed companies (8-K, 10-Q, 10-K and amendments) with links to the original documents, annual XBRL company facts for fundamentals, and company profiles (exchange, SEC industry code, website)', access: 'GitHub Actions snapshot twice a day, data.sec.gov JSON', delay: 'Filings appear as published, then up to one refresh cycle later', creds: 'None. A descriptive User-Agent with a contact email is required', terms: 'SEC fair-access policy, at most 10 requests per second', redistribution: 'Public filings, links to originals kept', reviewed: '2026-11-07', issues: 'US companies only', features: 'The Narrative, What Changed, US fundamentals, company pages' },
+   { id: 'frankfurter', name: 'Frankfurter (blended central-bank reference rates)', supplies: 'USD/INR daily rate and five-year history', access: 'GitHub Actions snapshot twice a day, api.frankfurter.dev v2', delay: 'Daily rates, not intraday', creds: 'None', terms: 'Free to use. Blended rates are the provider’s own calculation', redistribution: 'Permitted for blended rates', reviewed: '2026-11-07', issues: 'Daily rates only, and recent decimals can shift as data is revised', features: 'USD/INR panel' },
+ ]
++// The DEMO fixture generator only exists in builds made with VITE_DEMO=1, so production never lists it as a source.
++export const visibleSources = (demo: boolean) => SOURCES.filter(s => demo || s.id !== 'demo-fixtures')
++
+ export const LEDGER: { ds: string; src: string; st: Status }[] = [
+   { ds: 'India indices', src: 'demo-fixtures', st: 'DEMO' },
+   { ds: 'US indices', src: 'demo-fixtures', st: 'DEMO' },
+@@ -68,7 +71,7 @@ export const LIMITATIONS = [
+   { id: 'no-live-data', text: 'No licensed price source is connected, so index, sector, basket and company price panels are hidden on the live site. Builds made with VITE_DEMO=1 show synthetic figures for development only.', affects: 'Price panels', status: 'Temporary' },
+   { id: 'static-realtime', text: 'A no-credential static site cannot guarantee real-time data. Labels reflect what each provider actually delivers.', affects: 'All market data', status: 'Permanent' },
+   { id: 'holidays', text: 'Exchange holiday calendars are not loaded, so session status cannot detect holidays.', affects: 'Session status', status: 'Temporary' },
+-  { id: 'classification', text: 'Ecosystem classifications and relationships are project judgements. Their sources are identified but not yet checked against them, uncertain memberships are flagged, and basket membership is a draft.', affects: 'Technology and AI, baskets', status: 'Temporary' },
++  { id: 'classification', text: 'Ecosystem classifications and relationships are project judgements. Every entry names a source, but only a few have been checked against it so far (the Ecosystem page marks which), uncertain memberships are flagged, and basket membership is a draft.', affects: 'Technology and AI, baskets', status: 'Temporary' },
+   { id: 'baskets', text: 'Baskets with membership chosen today carry survivorship and hindsight bias when back-tested. They are not official indices.', affects: 'Baskets', status: 'Permanent' },
+   { id: 'fx', text: 'FX comes from daily reference rates, so there is no intraday or live FX. Cross-currency comparison is not built yet.', affects: 'Comparisons', status: 'Temporary' },
+   { id: 'events', text: 'Events are US SEC filings only. Indian filings, news and economic events are not covered, and a filing’s timing is never presented as causation.', affects: 'The Narrative', status: 'Temporary' },
+diff --git a/src/lib/config.test.ts b/src/lib/config.test.ts
+new file mode 100644
+index 0000000..23cc185
+--- /dev/null
++++ b/src/lib/config.test.ts
+@@ -0,0 +1,19 @@
++import { describe, expect, it } from 'vitest'
++import { SOURCES, visibleSources } from '../config'
++
++describe('data sources shown on the Methodology page', () => {
++  it('omits the DEMO fixture generator from production builds', () => {
++    const prod = visibleSources(false)
++    expect(prod.map(s => s.id)).not.toContain('demo-fixtures')
++    for (const s of prod) expect(`${s.name} ${s.supplies} ${s.access}`).not.toMatch(/synthetic|seeded random/i)
++  })
++
++  it('keeps every real provider in production, including the ones not yet connected', () => {
++    expect(visibleSources(false).map(s => s.id)).toEqual(SOURCES.filter(s => s.id !== 'demo-fixtures').map(s => s.id))
++    expect(visibleSources(false).map(s => s.id)).toEqual(expect.arrayContaining(['sec-edgar', 'frankfurter', 'market-data']))
++  })
++
++  it('lists the DEMO fixture generator in DEMO builds, where it is the source', () => {
++    expect(visibleSources(true).map(s => s.id)).toContain('demo-fixtures')
++  })
++})
+diff --git a/src/pages/Methodology.tsx b/src/pages/Methodology.tsx
+index dc5eab2..cdf94ea 100644
+--- a/src/pages/Methodology.tsx
++++ b/src/pages/Methodology.tsx
+@@ -1,7 +1,7 @@
+ import { useEffect, useRef } from 'react'
+ import { usePageTitle } from '../lib/page'
+ import { Link, useParams } from 'react-router-dom'
+-import { BASKETS, INDIA_COVERAGE, LEDGER, LIMITATIONS, MARKETS, METRICS, MIN_COVERAGE, REVIEWED, SOURCES, STATUS_RULES, type Status } from '../config'
++import { BASKETS, INDIA_COVERAGE, LEDGER, LIMITATIONS, MARKETS, METRICS, MIN_COVERAGE, REVIEWED, STATUS_RULES, visibleSources, type Status } from '../config'
+ import { basket, hm, pct } from '../engine'
+ import { Tag } from '../ui'
+ import { registryStats } from '../lib/ecosystem'
+@@ -51,7 +51,7 @@ export default function Methodology() {
+           <h2>Data sources</h2>
+           <div className="tbl" tabIndex={0} role="region" aria-label="Data sources"><table>
+             <thead><tr><th>Source</th><th>Supplies</th><th>Access</th><th>Delay</th><th>Credentials</th><th>Terms</th><th>Redistribution</th><th>Terms reviewed</th><th>Known issues</th><th>Used by</th></tr></thead>
+-            <tbody>{SOURCES.map(s => (
++            <tbody>{visibleSources(DEMO).map(s => (
+               <tr key={s.id} id={`sources-${s.id}`} className={cl(`sources-${s.id}`)}>
+                 <td>{s.name}</td><td>{s.supplies}</td><td>{s.access}</td><td>{s.delay}</td><td>{s.creds}</td><td>{s.terms}</td><td>{s.redistribution}</td><td>{s.reviewed}</td><td>{s.issues}</td><td>{s.features}</td>
+               </tr>))}</tbody></table></div>

@@ -41,7 +41,7 @@ describe('Pulse summary', () => {
     expect(s).toContain('6 Dec 2026')
     expect(s).toContain('down 1.75% over the past month')
     expect(s).toContain('21 US technology companies')
-    expect(s).toContain('9 reports with the SEC (6 8-K, 3 10-Q)')
+    expect(s).toContain('9 reports with the SEC (6 current reports, 3 quarterly reports)')
     expect(s).toContain("Amazon's Form 8-K on 4 Dec 2026")
     expect(s).not.toMatch(/stock|index|price|rall|surge|plunge/i)
   })
@@ -90,5 +90,25 @@ describe('cash flow chart', () => {
   it('labels the zero line and highlights the selected year', () => {
     expect(html).toMatch(/>0<\/text>/)
     expect(html.match(/class="cf-sel"/g)).toHaveLength(1)
+  })
+})
+
+describe('Pulse summary coverage', () => {
+  it('names the countries when the companies followed span more than one', () => {
+    const s = pulseSummary({ fx: null, filings: { total: 1, by: { '8-K': 1, '10-Q': 0, '10-K': 0 }, to: '2026-12-05' }, newest: null, covered: 23, countries: { 'United States': 21, India: 2 } }).join(' ')
+    expect(s).toContain('The 23 technology companies we follow (21 US, 2 Indian) filed 1 report with the SEC (1 current report)')
+  })
+})
+
+import { periodStart } from './viz'
+describe('Narrative periods', () => {
+  it('end on the latest day in the data and include it', () => {
+    expect(periodStart('2026-12-05', '1')).toBe('2026-12-05')
+    expect(periodStart('2026-12-05', '7')).toBe('2026-11-29')
+    expect(periodStart('2026-03-01', '30')).toBe('2026-01-31')
+  })
+  it('means the whole window when no period is chosen or the value is not valid', () => {
+    for (const d of ['', '0', '-3', 'x', '2.5']) expect(periodStart('2026-12-05', d)).toBeNull()
+    expect(periodStart('', '7')).toBeNull()
   })
 })

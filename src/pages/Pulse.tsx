@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { BASKETS, MARKETS, PERIODS, SECTORS, brand } from '../config'
 import { basket, demoSeries, localTime, ret, session } from '../engine'
 import { Chg, SourceLine, Tag } from '../ui'
-import { ago, useData, useStatus, type FilingsFile, type FundFile, type FxFile } from '../data'
+import { ago, useData, useStatus, type CompaniesFile, type FilingsFile, type FundFile, type FxFile } from '../data'
 import { retDate as monthRet } from '../engine'
 import { filingsWindow, newestFiling, pulseSummary } from '../lib/glance'
 import { Activity, Changes, Fx } from './Live'
@@ -67,7 +67,7 @@ export default function Pulse() {
 // The visitor's pinned companies, newest annual figures and latest filing. Hidden behind one line until something is pinned.
 const PULSE_ROWS = 6
 function Summary() {
-  const fx = useData<FxFile>('fx.json').data, fil = useData<FilingsFile>('filings.json').data, fu = useData<FundFile>('fundamentals.json').data
+  const fx = useData<FxFile>('fx.json').data, fil = useData<FilingsFile>('filings.json').data, fu = useData<FundFile>('fundamentals.json').data, pr = useData<CompaniesFile>('companies.json').data
   const events = fil?.events ?? []
   const to = fil ? [fil.retrievedAt.slice(0, 10), ...events.map(e => e.filed)].sort().pop() as string : ''
   const lines = pulseSummary({
@@ -75,6 +75,7 @@ function Summary() {
     filings: fil ? filingsWindow(events, to) : null,
     newest: newestFiling(events),
     covered: fu?.companies.length ?? 0,
+    countries: (pr?.companies ?? []).filter(p => fu?.companies.some(c => c.ticker === p.ticker)).reduce<Record<string, number>>((m, p) => { const k = p.country ?? 'Unknown'; m[k] = (m[k] ?? 0) + 1; return m }, {}),
   })
   return (
     <>

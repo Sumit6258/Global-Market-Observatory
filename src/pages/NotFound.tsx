@@ -6,7 +6,7 @@ const LINKS: [string, string, string][] = [
   ['/technology', 'Technology and AI', 'The seven layers and a fundamentals map'],
   ['/technology-ecosystem', 'Ecosystem', 'Who operates where in the value chain'],
   ['/narrative', 'Narrative', 'A timeline of SEC filings'],
-  ['/companies', 'Companies', 'Research pages for 21 US companies'],
+  ['/companies', 'Companies', 'Research pages for the US and Indian companies we cover'],
   ['/compare', 'Compare', 'Up to four companies over six fiscal years'],
   ['/methodology', 'Methodology', 'Sources, freshness and known limitations'],
 ]

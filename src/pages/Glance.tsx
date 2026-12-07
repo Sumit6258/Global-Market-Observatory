@@ -54,7 +54,7 @@ export default function Glance() {
           {win && fil.data ? (
             <>
               <span className="g-v">{win.total}</span>
-              <span className="g-d">{win.by['8-K']} 8-K, {win.by['10-Q']} 10-Q, {win.by['10-K']} 10-K, from {day(win.from)} to {day(win.to)}</span>
+              <span className="g-d">{win.by['8-K']} current, {win.by['10-Q']} quarterly, {win.by['10-K']} annual, from {day(win.from)} to {day(win.to)}</span>
               <span className="g-d">By the companies we cover. Retrieved {ago(fil.data.retrievedAt)}.</span>
               <Link className="g-a" to="/narrative">Open the timeline</Link>
             </>

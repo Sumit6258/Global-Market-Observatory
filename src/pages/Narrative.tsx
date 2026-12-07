@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CATEGORY_NAMES, ago, categoriesOf, effStatus, etTime, itemText, useData, useStatus, type Filing, type FilingsFile } from '../data'
-import { weekBuckets, weekStart } from '../lib/viz'
+import { weekBuckets, weekStart, FORM_ORDER, PERIODS, periodStart } from '../lib/viz'
 import { ActivityBars, CategoryBars, FilingTimeline, evKey, useNarrow } from '../lib/vizcharts'
 import { LIST_PAGE, categoryCounts, visibleCount } from '../lib/viz'
 import { downloadText, toCsv } from '../lib/csv'
@@ -9,14 +9,13 @@ import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { useQueryParam, useSetParams } from '../lib/urlstate'
 import { useWatchlist } from '../lib/watchlist'
 
-const FORMS = ['8-K', '8-K/A', '10-K', '10-K/A', '10-Q', '10-Q/A']
 
 const Detail = ({ e }: { e: Filing }) => (
   <>
     <b><a href={e.url}>{e.company} ({e.ticker}) filed Form {e.form}</a></b>{e.form.endsWith('/A') ? ' (amendment)' : ''}
     <div className="mute">
       Filed {e.filed}, accepted {etTime(e.accepted)}
-      {e.period ? (e.form.startsWith('8-K') ? `, event date ${e.period}` : `, period ended ${e.period}`) : ''}
+      {e.period ? (e.form.startsWith('8-K') ? `, event date ${e.period}` : e.form.startsWith('6-K') ? `, report date ${e.period}` : `, period ended ${e.period}`) : ''}
       {e.cik ? `, CIK ${e.cik}` : ''}{e.accession ? `, accession ${e.accession}` : ''}. Source: SEC EDGAR.
     </div>
     <div>{itemText(e)}{` Category: ${categoriesOf(e).join(', ')}.`}</div>
@@ -33,6 +32,7 @@ export default function Narrative() {
   const [formQ, setForm] = useQueryParam('form', 'All')
   const [catQ, setCat] = useQueryParam('cat', 'All')
   const [weekQ, setWeek] = useQueryParam('week')
+  const [daysQ, setDays] = useQueryParam('days')
   const [pickQ, setPick] = useQueryParam('f')
   const [byQ, setBy] = useQueryParam('by', 'company')
   const setParams = useSetParams()
@@ -41,17 +41,21 @@ export default function Narrative() {
   const companies = [...new Set(events.map(e => e.ticker))].sort()
   // co=mine filters to the pinned companies. With nothing pinned it shows everything and says so.
   const mineOn = coQ === 'mine' && mine.length > 0
+  // Only forms that occur in the data are offered.
+  const FORMS = FORM_ORDER.filter(f => events.some(e => e.form === f))
   const co = mineOn ? 'mine' : companies.includes(coQ) ? coQ : 'All', form = FORMS.includes(formQ) ? formQ : 'All', cat = CATEGORY_NAMES.includes(catQ) ? catQ : 'All'
   const group: 'company' | 'layer' = byQ === 'layer' ? 'layer' : 'company'
   const to = data ? [data.retrievedAt.slice(0, 10), ...events.map(e => e.filed)].sort().pop() as string : ''
   const week = data && weekBuckets([], data.since, to).some(b => b.week === weekQ) ? weekQ : null
-  const base = events.filter(e => (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && (cat === 'All' || categoriesOf(e).includes(cat)))
+  const days = PERIODS.some(r => r[0] === daysQ) ? daysQ : '', from = periodStart(to, days)
+  const inRange = (e: Filing) => !from || e.filed >= from
+  const base = events.filter(e => inRange(e) && (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && (cat === 'All' || categoriesOf(e).includes(cat)))
   const inWeek = (e: Filing) => !week || weekStart(e.filed) === week
   const list = base.filter(inWeek)
   // The category bars ignore the category filter itself, so every category stays visible and selectable.
-  const forCats = events.filter(e => (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && inWeek(e))
+  const forCats = events.filter(e => inRange(e) && (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && inWeek(e))
   // The list renders a page at a time. Changing any filter starts again from the first page.
-  const sig = `${co}|${form}|${cat}|${week}`
+  const sig = `${co}|${form}|${cat}|${week}|${days}`
   const [page, setPage] = useState({ sig, n: LIST_PAGE })
   const shown = page.sig === sig ? page.n : LIST_PAGE
   const setShown = (n: number) => setPage({ sig, n })
@@ -91,6 +95,10 @@ export default function Narrative() {
             {ds && effStatus(ds) === 'STALE' ? ` Showing the last good data${ds.error ? `; the latest refresh failed (${ds.error})` : ''}.` : ''}
           </p>
           <h2>Filings per week</h2>
+          <div className="seg" role="group" aria-label="Period">
+            {PERIODS.map(([v, l]) => <button key={l} aria-pressed={days === v} onClick={() => setDays(v)}>{l}</button>)}
+          </div>
+          <p className="note" role="status">{from ? `${base.length} ${base.length === 1 ? 'filing' : 'filings'} from ${from === to ? to : `${from} to ${to}`}. Periods end on ${to}, the latest day in the data, not today’s date.` : `Every filing in the last 120 days, up to ${to}.`}</p>
           <ActivityBars events={base} from={data.since} to={to} picked={week} onPick={w => setWeek(w ?? '')} />
           <p className="note">{week ? <>Showing the week starting {week}. <button className="lnk" onClick={() => setWeek('')}>Show all weeks</button></> : 'Select a week to list only its filings.'}</p>
           <h2>What they disclosed</h2>

@@ -48,7 +48,11 @@ export function indexTo100(values: (number | null)[]): (number | null)[] {
 }
 
 export const weekStart = (d: string) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return iso(t) }
-export const formGroup = (form: string): '8-K' | '10-Q' | '10-K' => (form.startsWith('8-K') ? '8-K' : form.startsWith('10-K') ? '10-K' : '10-Q')
+// Forms grouped by what they are. Foreign private issuers (Infosys, Wipro) file 6-K current reports and 20-F annual reports.
+export const formGroup = (form: string): '8-K' | '10-Q' | '10-K' => (form.startsWith('8-K') || form.startsWith('6-K') ? '8-K' : form.startsWith('10-K') || form.startsWith('20-F') ? '10-K' : '10-Q')
+export const GROUP_NAME = { '8-K': '8-K or 6-K', '10-Q': '10-Q', '10-K': '10-K or 20-F' } as const
+export const GROUP_WORDS = { '8-K': ['current report', 'current reports'], '10-Q': ['quarterly report', 'quarterly reports'], '10-K': ['annual report', 'annual reports'] } as const
+export const FORM_ORDER = ['8-K', '8-K/A', '6-K', '6-K/A', '10-Q', '10-Q/A', '10-K', '10-K/A', '20-F', '20-F/A']
 
 // Consecutive Monday-based weeks from `from` to `to`, including weeks with no filings.
 export function weekBuckets(events: { filed: string; form: string }[], from: string, to: string) {
@@ -62,7 +66,7 @@ export function weekBuckets(events: { filed: string; form: string }[], from: str
   return out
 }
 
-export interface Bubble { ticker: string; company: string; x: number; y: number; revenue: number; fy: string }
+export interface Bubble { ticker: string; company: string; x: number; y: number; revenue: number; fy: string; currency: string }
 // Only companies with every needed figure are plotted. The rest are listed with the reason, never filled in.
 export function bubblePoints(companies: FundCo[], xKey: string, yKey: string) {
   const val = (c: FundCo, k: string) => c.derived[k] ?? c.metrics[k] ?? null
@@ -71,7 +75,7 @@ export function bubblePoints(companies: FundCo[], xKey: string, yKey: string) {
     const x = val(c, xKey), y = val(c, yKey), rev = c.metrics.revenue
     if (x == null || y == null) skipped.push({ ticker: c.ticker, reason: x == null ? `no ${xKey}` : `no ${yKey}` })
     else if (rev == null || rev <= 0) skipped.push({ ticker: c.ticker, reason: 'no revenue' })
-    else plotted.push({ ticker: c.ticker, company: c.company, x, y, revenue: rev, fy: c.fiscalYearEnd })
+    else plotted.push({ ticker: c.ticker, company: c.company, x, y, revenue: rev, fy: c.fiscalYearEnd, currency: c.currency ?? 'USD' })
   }
   return { plotted, skipped }
 }
@@ -142,4 +146,12 @@ export function categoryCounts<T>(events: T[], categoriesOf: (e: T) => string[],
   const n = new Map(order.map(c => [c, 0]))
   for (const e of events) for (const c of new Set(categoriesOf(e))) n.set(c, (n.get(c) ?? 0) + 1)
   return [...n].map(([name, v]) => ({ name, n: v })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || order.indexOf(a.name) - order.indexOf(b.name))
+}
+
+// Narrative periods end on the latest date in the data, not on the visitor's clock, because filings arrive with each refresh.
+export const PERIODS = [['1', 'Latest day'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['', 'All 120 days']] as const
+export function periodStart(to: string, days: string): string | null {
+  const n = Number(days)
+  if (!to || !Number.isInteger(n) || n < 1) return null
+  return new Date(Date.parse(`${to}T00:00:00Z`) - (n - 1) * 864e5).toISOString().slice(0, 10)
 }

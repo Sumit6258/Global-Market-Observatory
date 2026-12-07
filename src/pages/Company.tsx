@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Chart } from '../lib/charts'
-import { STATEMENTS, uniq, edgarCompanyUrl, filingUrl, fiscalYearEndLabel, seriesOf, shortUsd, show, statementRows, yearsOf, type Statement } from '../lib/statement'
+import { STATEMENTS, uniq, edgarCompanyUrl, filingUrl, fiscalYearEndLabel, seriesOf, shortMoney, show, statementRows, CURRENCY_NAME, yearsOf, type Statement } from '../lib/statement'
 import { ago, categoriesOf, effStatus, etTime, itemText, useData, useStatus, type CompaniesFile, type FilingsFile, type FundFile } from '../data'
 import { Tag } from '../ui'
 import { downloadText, toCsv } from '../lib/csv'
@@ -11,10 +11,11 @@ import { ENTITIES } from '../data/technology-ecosystem'
 import { category } from '../lib/ecosystem'
 import { PinButton } from '../lib/pin'
 import { RevenueStrip } from './Watchlist'
+import { FORM_ORDER } from '../lib/viz'
+import { currencyOf } from '../data'
 import { newestFiling } from '../lib/glance'
 import { CashFlowChart, FilingTimeline, evKey } from '../lib/vizcharts'
 
-const FILTERS = ['All', '8-K', '10-Q', '10-K', 'Amendments']
 const href = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`)
 const pct = (v: number) => show(v, 'pct')
 
@@ -41,9 +42,15 @@ export default function Company() {
     )
   }
   const name = co?.company ?? pr?.company ?? T
+  const cur = currencyOf(co), money = (v: number) => shortMoney(v, cur)
+  // A newer annual report than the latest fiscal year in the XBRL company facts: say so rather than present the older year as current.
+  const newer = co && pr?.latestAnnual && pr.latestAnnual.period > co.fiscalYearEnd ? pr.latestAnnual : null
   const cik = co?.cik ?? pr?.cik
   const ys = co ? yearsOf(co) : []
   const rows = co && fund.data ? statementRows(fund.data.schema, ys, tab) : []
+  const own = (fil.data?.events ?? []).filter(e => e.ticker === T)
+  // The filter offers the forms this company actually filed, so a 20-F filer is not offered 10-K.
+  const FILTERS = ['All', ...FORM_ORDER.filter(f => !f.endsWith('/A') && own.some(e => e.form === f)), ...(own.some(e => e.form.endsWith('/A')) ? ['Amendments'] : [])]
   const events = (fil.data?.events ?? []).filter(e => e.ticker === T && (flt === 'All' || (flt === 'Amendments' ? e.form.endsWith('/A') : e.form === flt)))
   const ds = st?.datasets.find(d => d.id === 'sec-fundamentals')
   const eco = ENTITIES.find(x => x.research === T)
@@ -51,6 +58,7 @@ export default function Company() {
     ['Ticker', T], ['SEC registrant name', pr?.name ?? 'Not provided'], ['CIK', cik ?? 'Not provided'],
     ['Exchange', uniq(pr?.exchanges ?? []).join(', ') || 'Not provided'],
     ['Country', pr?.country ?? 'Not provided'],
+    ['Financial reporting', co ? `Annual reports on Form ${co.annualForm ?? '10-K'}, ${co.standard ?? 'US GAAP'}, in ${CURRENCY_NAME[cur] ?? cur}${co.annualForm === '20-F' ? ' (a foreign private issuer)' : ''}` : 'No annual figures on file'],
     ['Industry (SEC SIC)', pr?.industry ? `${pr.industry}${pr.sic ? `, SIC ${pr.sic}` : ''}` : 'Not provided'],
     ['Fiscal year end', fiscalYearEndLabel(pr?.fiscalYearEnd) ?? 'Not provided'],
     ['Website', pr?.website ? <a href={href(pr.website)} rel="noopener noreferrer">{pr.website}</a> : 'Not provided by the SEC data'],
@@ -60,7 +68,7 @@ export default function Company() {
   const chart = (title: string, key: string, from: 'metrics' | 'derived', kind: 'bar' | 'line', fmt: (v: number) => string, mode: 'pct' | 'pp' = 'pct') =>
     <Chart title={title} points={seriesOf(ys, key, from)} kind={kind} fmt={fmt} mode={mode} active={year} onPick={setYear} />
   const yr = year ? ys.find(y => y.fiscalYearEnd === year) : undefined
-  const stmtCsv = () => downloadText(`${T}-${tab.toLowerCase().replace(/\s+/g, '-')}.csv`, toCsv([['Item', ...ys.map(y => `FY ended ${y.fiscalYearEnd}`)], ...rows.map(r => [r.label, ...r.cells])]))
+  const stmtCsv = () => downloadText(`${T}-${tab.toLowerCase().replace(/\s+/g, '-')}.csv`, toCsv([[`Item (amounts in ${cur})`, ...ys.map(y => `FY ended ${y.fiscalYearEnd}`)], ...rows.map(r => [r.label, ...r.cells])]))
   return (
     <>
       <section className="first" id="overview">
@@ -72,19 +80,20 @@ export default function Company() {
           return (
             <div className="cohead" role="group" aria-label={`Latest annual figures, fiscal year ended ${co.fiscalYearEnd}`}>
               <div className="ch-main">
-                <span className="w-l">Revenue, fiscal year ended {co.fiscalYearEnd}</span>
-                <b className="ch-big">{co.metrics.revenue != null ? shortUsd(co.metrics.revenue) : 'n/a'}</b>
+                <span className="w-l">Revenue, fiscal year ended {co.fiscalYearEnd}{cur !== 'USD' ? `, in ${CURRENCY_NAME[cur] ?? cur}` : ''}</span>
+                <b className="ch-big">{co.metrics.revenue != null ? money(co.metrics.revenue) : 'n/a'}</b>
                 <span className={g === null ? 'mute' : g > 0 ? 'up' : g < 0 ? 'dn' : 'flat'}>{g === null ? 'Growth not available' : `${show(g, 'pct')} on the prior year`}</span>
                 <RevenueStrip c={co} big />
                 <span className="note">Revenue for each fiscal year on file, oldest to newest.</span>
               </div>
               <dl className="ch-figs">
                 {fig('Operating margin', show(co.derived.operatingMargin ?? null, 'pct'))}
-                {fig('Net income', co.metrics.netIncome != null ? shortUsd(co.metrics.netIncome) : 'n/a')}
-                {fig(<>Free cash flow <Link className="mute" to="/methodology/metrics/defs">(calculated)</Link></>, co.derived.freeCashFlow != null ? shortUsd(co.derived.freeCashFlow) : 'n/a')}
+                {fig('Net income', co.metrics.netIncome != null ? money(co.metrics.netIncome) : 'n/a')}
+                {fig(<>Free cash flow <Link className="mute" to="/methodology/metrics/defs">(calculated)</Link></>, co.derived.freeCashFlow != null ? money(co.derived.freeCashFlow) : 'n/a')}
                 {fig('Latest filing', last ? <Link to={`/narrative?f=${encodeURIComponent(evKey(last))}`}>Form {last.form}, {last.filed}</Link> : 'None in the last 120 days')}
               </dl>
-              <p className="note ch-src">From the 10-K filed {co.filed}, <a href={filingUrl(co.cik, co.accession)}>original filing</a>. Annual reported figures, not prices.</p>
+              <p className="note ch-src">From the {co.annualForm ?? '10-K'} filed {co.filed}, <a href={filingUrl(co.cik, co.accession)}>original filing</a>{co.standard === 'IFRS' ? ', prepared under IFRS' : ''}{cur !== 'USD' ? `, in ${CURRENCY_NAME[cur] ?? cur}, not converted` : ''}. Annual reported figures, not prices.</p>
+              {newer && <p className="note ch-src newer" role="note">A newer annual report exists: the {newer.form} for the fiscal year ended {newer.period}, filed {newer.filed}. Its figures are not in the SEC’s XBRL company facts that this site reads, so the latest year shown here is {co.fiscalYearEnd}. <a href={filingUrl(co.cik, newer.accession)}>Read the {newer.form}</a></p>}
             </div>
           )
         })()}
@@ -106,19 +115,19 @@ export default function Company() {
           {yr && (
             <div className="evcard" role="region" aria-label="Selected fiscal year">
               <b>Fiscal year ended {yr.fiscalYearEnd}</b> <span className="mute">10-K filed {yr.filed}, <a href={filingUrl(co.cik, yr.accession)}>original filing</a></span>
-              <dl className="yrfacts">{([['Revenue', 'revenue', 'usd'], ['Net income', 'netIncome', 'usd'], ['Operating margin', 'operatingMargin', 'pct'], ['Free cash flow', 'freeCashFlow', 'usd'], ['Revenue growth', 'revenueGrowth', 'pct']] as [string, string, string][]).map(([l, k, kd]) => <div key={k}><dt>{l}</dt><dd>{show(metricOf(yr, k), kd)}</dd></div>)}</dl>
+              <dl className="yrfacts">{([['Revenue', 'revenue', 'usd'], ['Net income', 'netIncome', 'usd'], ['Operating margin', 'operatingMargin', 'pct'], ['Free cash flow', 'freeCashFlow', 'usd'], ['Revenue growth', 'revenueGrowth', 'pct']] as [string, string, string][]).map(([l, k, kd]) => <div key={k}><dt>{l}</dt><dd>{show(metricOf(yr, k), kd, cur)}</dd></div>)}</dl>
               <button className="lnk nopad" onClick={() => setYear(null)}>Clear selection</button>
             </div>
           )}
           <div className="charts">
-            {chart('Revenue', 'revenue', 'metrics', 'bar', shortUsd)}
-            {chart('Net income', 'netIncome', 'metrics', 'bar', shortUsd)}
+            {chart('Revenue', 'revenue', 'metrics', 'bar', money)}
+            {chart('Net income', 'netIncome', 'metrics', 'bar', money)}
             {chart('Operating margin', 'operatingMargin', 'derived', 'line', pct, 'pp')}
-            {chart('Free cash flow', 'freeCashFlow', 'derived', 'bar', shortUsd)}
+            {chart('Free cash flow', 'freeCashFlow', 'derived', 'bar', money)}
             {chart('Revenue growth', 'revenueGrowth', 'derived', 'line', pct, 'pp')}
           </div>
           <h3>Where operating cash went</h3>
-          <CashFlowChart company={name} fmt={shortUsd} active={year} years={seriesOf(ys, 'operatingCashFlow', 'metrics').map(p => {
+          <CashFlowChart company={name} fmt={money} active={year} years={seriesOf(ys, 'operatingCashFlow', 'metrics').map(p => {
             const h = ys.find(x => x.fiscalYearEnd === p.x)
             return { fye: p.x, ocf: h?.metrics.operatingCashFlow ?? null, capex: h?.metrics.capex ?? null, fcf: h?.derived.freeCashFlow ?? null }
           })} />
@@ -130,13 +139,13 @@ export default function Company() {
         <h2>Financial statements</h2>
         {!co || !fund.data ? <p className="mute">Annual statements are not available yet. They appear after the first successful fundamentals refresh.</p> : (
           <>
-            <p className="lede">Annual figures from the 10-K, in US dollars. These are filings, not real-time data. n/a means the company does not report the item for that year.</p>
+            <p className="lede">Annual figures from the {co?.annualForm ?? '10-K'}, in {CURRENCY_NAME[cur] ?? cur}{co?.standard === 'IFRS' ? ', prepared under IFRS' : ''}. These are filings, not real-time data. n/a means the company does not report the item for that year under a concept with the same meaning.{ys.some(y => y.withheld?.length) ? ' Earnings per share is shown only for the years restated in the latest annual report, because stock splits and bonus issues change the share basis of earlier years.' : ''}</p>
             <div className="seg" role="group" aria-label="Statement">{STATEMENTS.map(s => <button key={s} aria-pressed={tab === s} onClick={() => setTab(s)}>{s}</button>)}</div>
             <div className="tbl stmt" tabIndex={0} role="region" aria-label="Financial statements">
               <table>
                 <caption>{name}, {tab.toLowerCase()}, annual</caption>
                 <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd} className={y.fiscalYearEnd === year ? 'cur' : undefined} aria-current={y.fiscalYearEnd === year ? 'true' : undefined}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>10-K filed {y.filed}</a></th>)}</tr></thead>
-                <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i} className={ys[i].fiscalYearEnd === year ? 'cur' : undefined}>{show(v, r.kind)}</td>)}</tr>)}</tbody>
+                <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i} className={ys[i].fiscalYearEnd === year ? 'cur' : undefined}>{show(v, r.kind, cur)}</td>)}</tr>)}</tbody>
               </table>
             </div>
             <div className="toolbar"><button className="tool" onClick={stmtCsv}>Download this statement as CSV</button></div>

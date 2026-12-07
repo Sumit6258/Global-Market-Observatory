@@ -9,10 +9,13 @@ A static financial-research site (React, TypeScript, Vite) on GitHub Pages, refr
 | US filings for 21 companies: 8-K, 10-Q, 10-K and their amendments (SEC EDGAR) | Implemented, data verified in the repository |
 | Freshness ledger, STALE status, validation before publishing | Implemented |
 | Indian index and equity prices (NSE, BSE) | Not implemented, blocked by licensing |
-| US annual fundamentals and ratios from SEC XBRL company facts | Implemented, data verified in the repository: 21 of 21 companies, six fiscal years each, with filing accession numbers |
+| Annual fundamentals and ratios from SEC XBRL company facts (10-K, US GAAP; 20-F, IFRS) | Implemented, data verified in the repository: 21 of 21 companies, six fiscal years each, with filing accession numbers |
 | Company research pages and directory (statements, history charts, filings, provenance) for the 21 covered companies | Implemented. Six-year history and profiles checked on the real refresh output |
 | Technology and AI ecosystem (seven layers, 56 companies and organisations, 136 role classifications, 21 relationships) | Implemented and browser-tested. Every entry names a source. 4 of 136 role classifications and 2 of 21 relationships are checked against the company's own pages, and the Ecosystem page marks which; the rest are identified but not yet checked |
 | My companies: pin companies, kept in this browser only (no account), shown on Pulse, starred in the directory, a Narrative filter, a Compare preset, shareable links | Implemented and browser-tested. Shows annual 10-K figures and filings; prices and daily movement need a licensed price source |
+| Indian technology companies through the SEC: Infosys and Wipro, from their Form 20-F annual reports (IFRS) and Form 6-K reports. Amounts stay in each company's presentation currency (Infosys US dollars, Wipro Indian rupees), never converted, and never drawn on a US dollar axis. A company page says when a newer annual report exists than the latest year in the SEC XBRL company facts | Implemented; mapping tested on real SEC data; first production refresh pending |
+| Earnings per share only on the share basis of the latest annual report (older years withheld after splits or bonus issues) | Implemented and tested |
+| Narrative periods: latest day, 7 days, 30 days, all 120 days, ending on the latest day in the data | Implemented and browser-tested |
 | US prices, market capitalisation, P/E, baskets, sector landscape | Not implemented, need a licensed price source |
 
 Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`, and only those builds list the DEMO fixture generator as a source.

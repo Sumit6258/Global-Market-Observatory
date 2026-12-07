@@ -161,9 +161,9 @@ export const ENTITIES: Entity[] = [
   pub('intuit', 'Intuit', US, 'Sells tax, accounting and personal-finance software with AI assistants.', [[5, 'apps', 'core'], [5, 'esw', 'core']], 'https://www.intuit.com/'),
   // Layer 6: Indian technology services
   pub('tcs', 'TCS', 'India', 'Provides IT consulting, outsourcing and digital services, and also sells some software products.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.tcs.com/'),
-  pub('infosys', 'Infosys', 'India', 'Provides consulting, outsourcing and digital services, including AI offerings.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.infosys.com/'),
+  pub('infosys', 'Infosys', 'India', 'Provides consulting, outsourcing and digital services, including AI offerings.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.infosys.com/', 'INFY'),
   pub('hcltech', 'HCLTech', 'India', 'Provides IT and engineering services and sells software through HCLSoftware.', [[6, 'outsrc', 'core'], [6, 'eng', 'core'], [5, 'esw', 'adjacent']], 'https://www.hcltech.com/'),
-  pub('wipro', 'Wipro', 'India', 'Provides consulting, IT outsourcing and digital transformation services.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.wipro.com/'),
+  pub('wipro', 'Wipro', 'India', 'Provides consulting, IT outsourcing and digital transformation services.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.wipro.com/', 'WIT'),
   pub('techm', 'Tech Mahindra', 'India', 'Provides IT services with a focus on telecom and enterprise clients.', [[6, 'consult', 'core'], [6, 'outsrc', 'core']], 'https://www.techmahindra.com/'),
   pub('ltimindtree', 'LTIMindtree', 'India', 'Provides IT consulting and digital transformation services.', [[6, 'consult', 'core'], [6, 'dx', 'core'], [6, 'outsrc', 'core']], 'https://www.ltimindtree.com/'),
   pub('persistent', 'Persistent Systems', 'India', 'Provides software product engineering and digital engineering services.', [[6, 'swdev', 'core'], [6, 'dx', 'core']], 'https://www.persistent.com/'),

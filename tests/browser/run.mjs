@@ -96,7 +96,8 @@ const seed = tickers => ({ [KEY]: JSON.stringify({ v: 1, tickers }) })
     expect(page.url().includes('mine=1'), 'not in the address')
     await page.getByRole('button', { name: /My companies only/ }).click()
     await page.waitForTimeout(200)
-    expect(await page.locator('table.dir tbody tr').count() === 21, 'filter did not clear')
+    const all = JSON.parse(readFileSync(`${root}dist/data/companies.json`, 'utf8')).companies.length
+    expect(await page.locator('table.dir tbody tr').count() === all, `filter did not clear: ${await page.locator('table.dir tbody tr').count()} of ${all}`)
   })
   await check('watchlist: Pulse lists pinned companies with 10-K figures and a latest filing, no prices', async () => {
     await go(page, '/')
@@ -350,7 +351,7 @@ await check('visual: the favicon is served', async () => {
   await check('visual: Pulse opens with a summary written from the data', async () => {
     await go(page, '/')
     const t = await page.locator('.hero .summary').innerText()
-    expect(/Indian rupees/.test(t) && /with the SEC/.test(t) && /\d+ US technology companies/.test(t), t)
+    expect(/Indian rupees/.test(t) && /with the SEC/.test(t) && /\d+ (US )?technology companies/.test(t), t)
   })
   await check('visual: a company page leads with its latest annual figures, then charts, then tables', async () => {
     await go(page, '/company/MSFT')
@@ -458,6 +459,78 @@ await check('p13: on phones the Top button steps aside over the filing timeline'
   await ctx.close()
 })
 
+// ---------- Phase 14: Indian companies through the SEC, currencies, Narrative periods ----------
+const hasIndia = JSON.parse(readFileSync(`${root}dist/data/fundamentals.json`, 'utf8')).companies.some(c => c.ticker === 'WIT')
+const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([true, `${name} (skipped: no Indian data yet, run Refresh data)`]), console.log(`skip ${name} (no Indian data yet: run the Refresh data workflow)`))
+{
+  const { ctx, page, errors } = await fresh()
+  await india('p14: Infosys reads as a 20-F IFRS filer in US dollars and points to its newer annual report', async () => {
+    await go(page, '/company/INFY')
+    expect(/^\$[\d.]+B$/.test(await page.locator('.ch-big').innerText()), await page.locator('.ch-big').innerText())
+    expect(await page.locator('.note.newer').isVisible(), 'no notice of the newer 20-F')
+    expect(/20-F for the fiscal year ended 2026-03-31/.test(await page.locator('.note.newer').innerText()), 'notice text')
+    await page.getByText('Company profile and identifiers').click()
+    expect(/Form 20-F, IFRS, in US dollars/.test(await page.locator('details.profile').innerText()), 'reporting fact')
+    const opts = await page.locator('#disclosures .seg button').allInnerTexts()
+    expect(!opts.includes('10-K') && opts.includes('6-K'), opts.join(','))
+  })
+  await india('p14: Wipro is shown in Indian rupees, never converted, with EPS only on the current share basis', async () => {
+    await go(page, '/company/WIT')
+    expect((await page.locator('.ch-big').innerText()).startsWith('₹'), 'not in rupees')
+    expect(/in Indian rupees/.test(await page.locator('.cohead').innerText()), 'currency label')
+    expect(/in Indian rupees, prepared under IFRS/.test(await page.locator('#statements').innerText()), 'statement lede')
+    expect(/bonus issues change the share basis/.test(await page.locator('#statements').innerText()), 'EPS note')
+    expect(!(await page.locator('main').innerText()).includes('$'), 'a dollar sign on a rupee page')
+  })
+  await india('p14: the directory ranks dollar revenue only, and explains where Wipro goes', async () => {
+    await go(page, '/companies?sort=revenue&dir=desc')
+    const rows = await page.$$eval('table.dir tbody tr', trs => trs.map(t => t.querySelector('th a')?.textContent))
+    const usdRows = rows.length - 1
+    expect(rows.indexOf('Wipro') === usdRows, `Wipro at ${rows.indexOf('Wipro')} of ${rows.length}`)
+    const bar = await page.locator('tr', { has: page.getByRole('link', { name: 'Wipro', exact: true }) }).locator('td.dnum').first().locator('.dbar i').count()
+    expect(bar === 0, 'Wipro has a revenue bar')
+    expect(await page.getByText(/Wipro reports in Indian rupees/).isVisible(), 'no note')
+  })
+  await india('p14: Compare never draws rupees and dollars on one axis, but compares ratios', async () => {
+    await go(page, '/compare?c=MSFT,WIT&m=revenue')
+    expect(await page.getByRole('note').filter({ hasText: 'Wipro reports in Indian rupees' }).isVisible(), 'no exclusion note')
+    expect(/₹/.test(await page.locator('table').innerText()) && /\$/.test(await page.locator('table').innerText()), 'table currencies')
+    await go(page, '/compare?c=MSFT,WIT&m=operatingMargin')
+    expect(await page.getByRole('note').filter({ hasText: 'not drawn' }).count() === 0, 'ratio excluded')
+  })
+  await india('p14: the fundamentals map gives Wipro a fixed dashed bubble', async () => {
+    await go(page, '/technology')
+    expect(await page.locator('g.bub[data-t="WIT"] circle.nc').count() === 1, 'no dashed bubble')
+    expect(/Wipro reports in another currency/.test(await page.locator('#fundamentals-map').innerText()), 'no note')
+  })
+  await india('p14: 6-K filings get their own category and the summary names both countries', async () => {
+    await go(page, '/narrative')
+    expect(await page.getByRole('button', { name: /^Foreign issuer reports \(6-K\)/ }).isVisible(), 'no 6-K category')
+    await go(page, '/')
+    expect(/\(21 US, 2 Indian\)/.test(await page.locator('.hero .summary').innerText()), await page.locator('.hero .summary').innerText())
+  })
+  await india('p14: the ecosystem links Infosys to its research page, and search finds Wipro', async () => {
+    await go(page, '/technology-ecosystem/infosys')
+    expect(await page.getByRole('link', { name: 'Open Infosys company research' }).count() >= 1, 'no research link')
+    await page.keyboard.press('Control+k'); await page.keyboard.type('wipro'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+    expect(page.url().endsWith('#/company/WIT'), page.url())
+  })
+  await check('p14: Narrative periods filter every view and end on the latest day in the data', async () => {
+    await go(page, '/narrative')
+    await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'Last 7 days' }).click(); await page.waitForTimeout(250)
+    expect(page.url().includes('days=7'), page.url())
+    const note = await page.locator('.seg[aria-label="Period"] + p.note').innerText()
+    const m = /from (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)/.exec(note)
+    expect(m && /not today’s date/.test(note), note)
+    const dates = await page.$$eval('h2:has-text("All filings") ~ ul.plain > li', lis => lis.map(li => /\d{4}-\d\d-\d\d/.exec(li.textContent)?.[0]))
+    expect(dates.every(d => d >= m[1] && d <= m[2]), `outside: ${dates.filter(d => d < m[1]).join(',')}`)
+    await page.getByRole('button', { name: 'All 120 days' }).click(); await page.waitForTimeout(250)
+    expect(!page.url().includes('days='), 'period not cleared')
+  })
+  await check('p14: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
+  await ctx.close()
+}
+
 // ---------- Layout at seven widths, with pinned companies ----------
 for (const width of WIDTHS) {
   await check(`layout ${width}px: no page scrolls sideways`, async () => {
@@ -489,5 +562,6 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
 
 await browser.close(); stop()
 const failed = results.filter(r => !r[0])
-console.log(`\n${results.length - failed.length} of ${results.length} browser checks passed.`)
+const skipped = results.filter(r => r[0] && r[1].includes('(skipped:')).length
+console.log(`\n${results.length - failed.length - skipped} of ${results.length - skipped} browser checks passed${skipped ? `, ${skipped} skipped` : ''}.`)
 process.exit(failed.length ? 1 : 0)

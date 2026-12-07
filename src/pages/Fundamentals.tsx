@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ago, useData, type FundCo, type FundFile } from '../data'
+import { ago, useData, type FundCo, type FundFile, currencyOf } from '../data'
 import { companyPath, show } from '../lib/statement'
 import { Failed, Loading } from '../lib/page'
 
@@ -25,7 +25,7 @@ export default function Fundamentals({ hl = null, onHl }: { hl?: string | null; 
             {data.companies.map(c => (
               <tr key={c.ticker} className={hl === c.ticker ? 'hl' : undefined} onMouseEnter={() => onHl?.(c.ticker)} onMouseLeave={() => onHl?.(null)} onFocus={() => onHl?.(c.ticker)} onBlur={() => onHl?.(null)}>
                 <td><Link to={companyPath(c.ticker)}>{c.company}</Link> ({c.ticker})</td><td>US</td><td>{c.fiscalYearEnd}</td>
-                {COLS.map(([k]) => <td key={k}>{show(val(c, k), kind(k))}</td>)}
+                {COLS.map(([k]) => <td key={k}>{show(val(c, k), kind(k), currencyOf(c))}</td>)}
                 <td className="nw"><a href={`https://www.sec.gov/Archives/edgar/data/${c.cik}/${c.accession.replace(/-/g, '')}/${c.accession}-index.htm`}>{c.filed}</a></td>
               </tr>
             ))}
@@ -39,7 +39,7 @@ export default function Fundamentals({ hl = null, onHl }: { hl?: string | null; 
         <div className="tbl" tabIndex={0} role="region" aria-label={`${sel.company}, ${g.toLowerCase()}`} key={g}>
           <table>
             <caption>{sel.company}, {g.toLowerCase()}, fiscal year ended {sel.fiscalYearEnd}</caption>
-            <tbody>{data.schema.filter(x => x.group === g).map(x => <tr key={x.key}><th>{x.label}</th><td>{show(val(sel, x.key), x.kind)}</td><td className="mute">{x.formula ?? `XBRL ${sel.concepts[x.key] ?? 'not reported'}`}</td></tr>)}</tbody>
+            <tbody>{data.schema.filter(x => x.group === g).map(x => <tr key={x.key}><th>{x.label}</th><td>{show(val(sel, x.key), x.kind, currencyOf(sel))}</td><td className="mute">{x.formula ?? `XBRL ${sel.concepts[x.key] ?? 'not reported'}`}</td></tr>)}</tbody>
           </table>
         </div>
       ))}

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useData, type CompaniesFile, type FundFile, type Profile } from '../data'
+import { useData, type CompaniesFile, type FundFile, type Profile, currencyOf } from '../data'
 import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
-import { companyPath, filterCompanies, show } from '../lib/statement'
+import { companyPath, filterCompanies, show, CURRENCY_NAME } from '../lib/statement'
 import { SORT_KEYS, barPct, isNumericKey, nextDir, sortRows, type Row, type SortKey } from '../lib/directory'
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
@@ -35,11 +35,12 @@ export default function Companies() {
   const opts = (k: 'country' | 'industry') => [...new Set(list.map(c => c[k]).filter((x): x is string => !!x))].sort()
   const all: Row[] = list.map(c => {
     const f = fund.data?.companies.find(x => x.ticker === c.ticker)
-    return { ticker: c.ticker, company: c.company, industry: c.industry ?? '', layer: layerOf(c.ticker), fy: f?.fiscalYearEnd ?? null, revenue: f?.metrics.revenue ?? null, growth: f?.derived.revenueGrowth ?? null, margin: f?.derived.operatingMargin ?? null }
+    return { ticker: c.ticker, company: c.company, industry: c.industry ?? '', layer: layerOf(c.ticker), fy: f?.fiscalYearEnd ?? null, revenue: f?.metrics.revenue ?? null, currency: currencyOf(f), growth: f?.derived.revenueGrowth ?? null, margin: f?.derived.operatingMargin ?? null }
   })
   const keep = new Set(filterCompanies(list, q, country, industry).map(c => c.ticker))
   const rows = sortRows(all.filter(r => keep.has(r.ticker) && (layer === 'All' || r.layer === layer) && (!mineOn || mine.includes(r.ticker))), sort, dir)
-  const maxRev = Math.max(0, ...all.map(r => r.revenue ?? 0)), maxMar = Math.max(0, ...all.map(r => Math.abs(r.margin ?? 0)))
+  const maxRev = Math.max(0, ...all.filter(r => (r.currency ?? 'USD') === 'USD').map(r => r.revenue ?? 0))
+  const otherCur = all.filter(r => r.revenue !== null && (r.currency ?? 'USD') !== 'USD'), maxMar = Math.max(0, ...all.map(r => Math.abs(r.margin ?? 0)))
   const layers = [...new Set(all.map(r => r.layer).filter(Boolean))].sort()
   const filtered = !!(q || country !== 'All' || industry !== 'All' || layer !== 'All' || mineOn)
   const clear = () => { setQ(''); setParams({ q: null, country: null, industry: null, layer: null, mine: null }) }
@@ -95,7 +96,7 @@ export default function Companies() {
                     <td>{r.ticker}</td>
                     <td>{r.layer || <span className="mute">Not placed</span>}</td>
                     <td className="nw">{r.fy ?? 'n/a'}</td>
-                    <td className="dnum"><span className="dval">{show(r.revenue, 'usd')}</span><span className="dbar" aria-hidden="true"><i style={{ width: `${barPct(r.revenue, maxRev)}%` }} /></span></td>
+                    <td className="dnum"><span className="dval">{show(r.revenue, 'usd', r.currency)}</span><span className="dbar" aria-hidden="true">{(r.currency ?? 'USD') === 'USD' && <i style={{ width: `${barPct(r.revenue, maxRev)}%` }} />}</span></td>
                     <td className="dnum"><span className={r.growth === null ? 'mute' : r.growth >= 0 ? 'up' : 'dn'}>{show(r.growth, 'pct')}</span></td>
                     <td className="dnum"><span className="dval">{show(r.margin, 'pct')}</span><span className="dbar dv" aria-hidden="true">{r.margin !== null && <i className={r.margin < 0 ? 'dn' : 'up'} style={{ width: `${barPct(r.margin, maxMar) / 2}%` }} />}</span></td>
                   </tr>
@@ -103,6 +104,7 @@ export default function Companies() {
               </tbody>
             </table>
           </div>
+          {otherCur.length > 0 && <p className="note">{otherCur.map(r => r.company).join(' and ')} {otherCur.length === 1 ? 'reports' : 'report'} in {[...new Set(otherCur.map(r => CURRENCY_NAME[r.currency ?? ''] ?? r.currency))].join(' and ')}. Revenue is shown in the reporting currency, without a bar, and sorts after the US dollar figures: amounts in different currencies are not compared. Growth and margin are ratios and compare directly.</p>}
           {!rows.length && (mineOn && !mine.length ? <p>No companies are pinned yet. Use ☆ in the first column to pin one. <button className="tool" onClick={() => setMine('')}>Show all companies</button></p> : <p>No company matches. <button className="tool" onClick={clear}>Clear filters</button></p>)}
           <p className="note">Revenue is the latest annual 10-K figure. Bars are drawn to scale against all 21 companies, and a company with no figure shows n/a and no bar. Technology layer is the company’s primary layer in the <Link to="/technology-ecosystem">ecosystem registry</Link>.</p>
           {picked.length > 0 && (

@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ago, useData, type FundFile } from '../data'
+import { ago, useData, type FundFile, currencyOf } from '../data'
 import { alignByOrdinal, indexTo100, metricOf } from '../lib/viz'
 import { CompareChart, FundamentalsMap, useNarrow, type CSeries } from '../lib/vizcharts'
-import { show, yearsOf } from '../lib/statement'
+import { show, yearsOf, CURRENCY_NAME } from '../lib/statement'
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { parseList, useQueryParam } from '../lib/urlstate'
@@ -47,8 +47,16 @@ export default function Compare() {
     const raw = ys.map(y => metricOf(y, m.key))
     return { id: c.ticker, name: c.ticker, full: `${c.ticker}, ${c.company}`, values: m.indexed ? indexTo100(raw) : raw, ends: ys.map(y => y?.fiscalYearEnd ?? null) }
   }), [picked.map(c => c.ticker).join(), mid, data]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Amounts in different currencies never share an axis. A money measure draws the companies that report in the first selected
+  // company's currency and names the rest; ratios and indexed series are unit-free, so they include everyone.
+  const isMoney = m.unit === 'USD' && !m.indexed
+  const chartCur = currencyOf(picked[0])
+  const curOf = (t: string) => currencyOf(picked.find(c => c.ticker === t))
+  const drawn = isMoney ? series.filter(s => curOf(s.id) === chartCur) : series
+  const apart = isMoney ? picked.filter(c => currencyOf(c) !== chartCur) : []
+  const fmtFor = (t: string) => (v: number) => (isMoney ? show(v, 'usd', curOf(t)) : m.fmt(v))
   const exportCsv = () => downloadText(`compare-${m.id}-${sel.join('-')}.csv`, toCsv([
-    ['Fiscal year (aligned by order, not by date)', ...series.flatMap(s => [`${s.id} ${m.label} (${m.unit})`, `${s.id} fiscal year end`])],
+    ['Fiscal year (aligned by order, not by date)', ...series.flatMap(s => [`${s.id} ${m.label} (${isMoney ? curOf(s.id) : m.unit})`, `${s.id} fiscal year end`])],
     ...LABELS.map((l, i) => [l, ...series.flatMap(s => [s.values[i], s.ends[i]])]),
   ]))
   const mine = useWatchlist().list.filter(t => cos.some(c => c.ticker === t))
@@ -76,14 +84,15 @@ export default function Compare() {
           {picked.length === 0 ? <p className="mute">Select at least one company.</p> : (
             <>
               <h2>{m.label}</h2>
-              <CompareChart series={series} labels={LABELS} fmt={m.fmt} title={`${m.label} for ${picked.map(c => c.company).join(', ')}`} />
+              <CompareChart series={drawn} labels={LABELS} fmt={isMoney ? (v: number) => show(v, 'usd', chartCur) : m.fmt} title={`${m.label}${isMoney ? ` in ${CURRENCY_NAME[chartCur] ?? chartCur}` : ''} for ${picked.filter(c => drawn.some(s => s.id === c.ticker)).map(c => c.company).join(', ')}`} />
+              {apart.length > 0 && <p className="note" role="note">{apart.map(c => c.company).join(' and ')} {apart.length === 1 ? 'reports' : 'report'} in {[...new Set(apart.map(c => CURRENCY_NAME[currencyOf(c)] ?? currencyOf(c)))].join(' and ')}, so {apart.length === 1 ? 'it is' : 'they are'} not drawn on this {CURRENCY_NAME[chartCur] ?? chartCur} chart; {apart.length === 1 ? 'its' : 'their'} figures are in the table in {apart.length === 1 ? 'its' : 'their'} own currency. Revenue indexed to 100, growth and margins compare across currencies.</p>}
               <p className="note">{m.note} Fiscal years are lined up by order, not by calendar date, because companies end their years in different months. The actual year end is shown when you hover or focus the chart and in the table below. Source: <Link to="/methodology/sources/sec-edgar">SEC EDGAR</Link> annual filings, retrieved {ago(data.retrievedAt)}.</p>
               <div className="toolbar"><button className="tool" onClick={exportCsv}>Download CSV</button><CopyLink /></div>
               <h3>The figures</h3>
               <div className="tbl" tabIndex={0} role="region" aria-label="Comparison figures"><table>
                 <thead><tr><th scope="col">Fiscal year</th>{picked.map(c => <th key={c.ticker} scope="col"><Link to={`/company/${c.ticker}`}>{c.ticker}</Link></th>)}</tr></thead>
                 <tbody>{LABELS.map((l, i) => (
-                  <tr key={l}><th scope="row">{l}</th>{series.map(s => <td key={s.id}>{s.values[i] === null ? 'n/a' : m.fmt(s.values[i] as number)}{s.ends[i] ? <span className="mute fy">({s.ends[i]})</span> : null}</td>)}</tr>
+                  <tr key={l}><th scope="row">{l}</th>{series.map(s => <td key={s.id}>{s.values[i] === null ? 'n/a' : fmtFor(s.id)(s.values[i] as number)}{s.ends[i] ? <span className="mute fy">({s.ends[i]})</span> : null}</td>)}</tr>
                 ))}</tbody>
               </table></div>
             </>
@@ -99,7 +108,7 @@ export function FundMapSection({ highlight, onHighlight }: { highlight?: string 
   return (
     <section id="fundamentals-map">
       <h2>Fundamentals map</h2>
-      <p className="lede">Where the 21 companies we cover sit on growth and profitability, from their latest annual filings. <Link to="/compare">Compare companies over time</Link></p>
+      <p className="lede">Where the {data?.companies.length ?? ''} companies we cover sit on growth and profitability, from their latest annual filings. <Link to="/compare">Compare companies over time</Link></p>
       {!data ? (loading ? <Loading h={400} label="Loading fundamentals map" /> : <Failed what="The fundamentals map" error={error} onRetry={reload} />) : <FundamentalsMap companies={data.companies} highlight={highlight} onHighlight={onHighlight} />}
     </section>
   )

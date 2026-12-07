@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useNavigate } from 'react-router-dom'
 import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
 import type { Filing, FundCo } from '../data'
-import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot } from './viz'
+import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot, GROUP_NAME } from './viz'
 import { downloadText, toCsv } from './csv'
 import { CopyLink } from './page'
 import { useQueryParam } from './urlstate'
@@ -138,7 +138,7 @@ export function ActivityBars({ events, from, to, picked, onPick }: { events: { f
           let acc = 0
           return (
             <g key={b.week} ref={el => { refs.current[i] = el }} className={`wk${picked === b.week ? ' on' : ''}`} role={onPick ? 'button' : undefined} tabIndex={onPick ? (i === tab ? 0 : -1) : undefined} aria-pressed={onPick ? picked === b.week : undefined}
-              aria-label={`Week of ${full(b.week)}: ${b.total} filings (${b['8-K']} 8-K, ${b['10-Q']} 10-Q, ${b['10-K']} 10-K)`}
+              aria-label={`Week of ${full(b.week)}: ${b.total} filings (${b['8-K']} ${GROUP_NAME['8-K']}, ${b['10-Q']} ${GROUP_NAME['10-Q']}, ${b['10-K']} ${GROUP_NAME['10-K']})`}
               onClick={() => toggle(b.week)} onFocus={() => setFi(i)} onKeyDown={e => kb(e, i)}>
               <title>{`Week of ${full(b.week)}: ${b.total} filings`}</title>
               <rect x={m.l + i * bw} y={m.t} width={bw} height={ph} className="hit" />
@@ -148,7 +148,7 @@ export function ActivityBars({ events, from, to, picked, onPick }: { events: { f
         })}
         {weeks.map((b, i) => (i % Math.ceil(weeks.length / 5) === 0 ? <text key={b.week} x={m.l + i * bw + bw / 2} y={h - 6} textAnchor="middle" className="ax">{dfmt(Date.parse(`${b.week}T00:00:00Z`), false)}</text> : null))}
       </svg>
-      <p className="keyrow"><span><i className="sw f8K" /> 8-K</span><span><i className="sw f10Q" /> 10-Q</span><span><i className="sw f10K" /> 10-K</span><span className="mute">Amendments count with their form. Bars show filings per week.{onPick ? ' Tab into the bars, then use the left and right arrow keys.' : ''}</span></p>
+      <p className="keyrow"><span><i className="sw f8K" /> {GROUP_NAME['8-K']}</span><span><i className="sw f10Q" /> {GROUP_NAME['10-Q']}</span><span><i className="sw f10K" /> {GROUP_NAME['10-K']}</span><span className="mute">Amendments count with their form. Bars show filings per week.{onPick ? ' Tab into the bars, then use the left and right arrow keys.' : ''}</span></p>
     </div>
   )
 }
@@ -217,7 +217,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
         })}
       </svg>
       <p className="focusline" aria-hidden="true">{info || (tight ? 'Tap a marker to read the filing.' : 'Tab into the timeline, then use the arrow keys to move between filings.')}</p>
-      <p className="keyrow"><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8" /></svg> 8-K current report</span><span><svg width="14" height="14"><rect x="2.6" y="2.6" width="8.8" height="8.8" className="shape kq" /></svg> 10-Q quarterly</span><span><svg width="16" height="16"><path d="M8 1L15 8L8 15L1 8Z" className="shape kk" /></svg> 10-K annual</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8 am" /></svg> hollow means an amendment</span></p>
+      <p className="keyrow"><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8" /></svg> {GROUP_NAME['8-K']} current report</span><span><svg width="14" height="14"><rect x="2.6" y="2.6" width="8.8" height="8.8" className="shape kq" /></svg> 10-Q quarterly</span><span><svg width="16" height="16"><path d="M8 1L15 8L8 15L1 8Z" className="shape kk" /></svg> {GROUP_NAME['10-K']} annual</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.6" className="shape k8 am" /></svg> hollow means an amendment</span></p>
     </div>
   )
 }
@@ -244,8 +244,12 @@ export function FundamentalsMap({ companies, highlight = null, onHighlight }: { 
   const yd = niceTicks(Math.min(0, ...plotted.map(p => p.y)), Math.max(0, ...plotted.map(p => p.y)), 5)
   const X = (v: number) => m.l + ((v - xd.lo) / (xd.hi - xd.lo)) * (w - m.l - m.r)
   const Y = (v: number) => m.t + ((yd.hi - v) / (yd.hi - yd.lo)) * (h - m.t - m.b)
-  const maxRev = Math.max(...plotted.map(p => p.revenue)), rMax = w < 520 ? 17 : 27
-  const bubbles = [...plotted].sort((a, b) => b.revenue - a.revenue).map(p => ({ ...p, cx: X(p.x), cy: Y(p.y), r: Math.max(4, Math.sqrt(p.revenue / maxRev) * rMax) }))
+  // Bubble area follows revenue in US dollars. A company reporting in another currency gets a small fixed-size dashed bubble:
+  // its revenue is not on the same scale, and it is never converted.
+  const usdRev = plotted.filter(p => p.currency === 'USD').map(p => p.revenue)
+  const maxRev = Math.max(1, ...usdRev), rMax = w < 520 ? 17 : 27
+  const bubbles = [...plotted].sort((a, b) => (a.currency === 'USD' ? 0 : 1) - (b.currency === 'USD' ? 0 : 1) || b.revenue - a.revenue).map(p => ({ ...p, cx: X(p.x), cy: Y(p.y), r: p.currency === 'USD' ? Math.max(4, Math.sqrt(p.revenue / maxRev) * rMax) : 6 }))
+  const other = plotted.filter(p => p.currency !== 'USD')
   // Labels go on their own layer above every bubble. Each tries right, left, above, then below, and is skipped if all four would collide.
   const placed: { l: number; t: number; r: number; b: number }[] = []
   const labels = new Map<string, { x: number; y: number; a: 'start' | 'end' | 'middle' }>()
@@ -272,8 +276,8 @@ export function FundamentalsMap({ companies, highlight = null, onHighlight }: { 
     else if (e.key === 'Enter') nav(`/company/${t}`)
   }
   const exportCsv = () => downloadText(`fundamentals-map_${xk}_vs_${yk}.csv`, toCsv([
-    ['Ticker', 'Company', `${name(xk)} (fraction, 0.25 = 25%)`, `${name(yk)} (fraction, 0.25 = 25%)`, 'Revenue (USD)', 'Fiscal year end'],
-    ...plotted.map(p => [p.ticker, p.company, p.x, p.y, p.revenue, p.fy]),
+    ['Ticker', 'Company', `${name(xk)} (fraction, 0.25 = 25%)`, `${name(yk)} (fraction, 0.25 = 25%)`, 'Revenue', 'Revenue currency', 'Fiscal year end'],
+    ...plotted.map(p => [p.ticker, p.company, p.x, p.y, p.revenue, p.currency, p.fy]),
   ]))
   const sel = (label: string, v: string, on: (s: string) => void) => <label>{label}<select value={v} onChange={e => on(e.target.value)}>{MET.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
   return (
@@ -285,18 +289,18 @@ export function FundamentalsMap({ companies, highlight = null, onHighlight }: { 
         <text x={(m.l + w - m.r) / 2} y={h - 4} textAnchor="middle" className="axt">{name(xk)}</text>
         <text transform={`translate(13,${(m.t + h - m.b) / 2}) rotate(-90)`} textAnchor="middle" className="axt">{name(yk)}</text>
         {bubbles.map(b => (
-          <g key={b.ticker} data-t={b.ticker} className={`bub${hov === b.ticker ? ' on' : ''}`} role="link" tabIndex={b.ticker === tabT ? 0 : -1} aria-label={`${b.company}: ${name(xk)} ${show(b.x, 'pct')}, ${name(yk)} ${show(b.y, 'pct')}, revenue ${show(b.revenue, 'usd')}. Open company research.`}
+          <g key={b.ticker} data-t={b.ticker} className={`bub${hov === b.ticker ? ' on' : ''}`} role="link" tabIndex={b.ticker === tabT ? 0 : -1} aria-label={`${b.company}: ${name(xk)} ${show(b.x, 'pct')}, ${name(yk)} ${show(b.y, 'pct')}, revenue ${show(b.revenue, 'usd', b.currency)}${b.currency !== 'USD' ? ', in its own currency, so the bubble is not sized by it' : ''}. Open company research.`}
             onMouseEnter={() => setHov(b.ticker)} onMouseLeave={() => setHov(null)} onFocus={() => { setHov(b.ticker); setFocusT(b.ticker) }} onBlur={() => setHov(null)}
             onClick={() => nav(`/company/${b.ticker}`)} onKeyDown={e => kb(e, b.ticker)}>
-            <circle cx={b.cx} cy={b.cy} r={b.r} className="b" />
+            <circle cx={b.cx} cy={b.cy} r={b.r} className={b.currency === 'USD' ? 'b' : 'b nc'} />
           </g>
         ))}
         {hv && <circle cx={hv.cx} cy={hv.cy} r={hv.r} className="b top" pointerEvents="none" />}
         {bubbles.map(b => { const l = labels.get(b.ticker) ?? (hov === b.ticker ? { x: b.cx + b.r + 3, y: b.cy + 4, a: 'start' as const } : null); return l ? <text key={b.ticker} x={l.x} y={l.y} textAnchor={l.a} className="bl">{b.ticker}</text> : null })}
-        {hv && <g transform={`translate(${Math.min(hv.cx + 12, w - 190)},${Math.max(hv.cy - 52, 6)})`} pointerEvents="none"><rect width="178" height="72" className="tip" /><text x="8" y="16" className="tipt">{hv.company}</text><text x="8" y="32" className="tipv">{name(xk)} {show(hv.x, 'pct')}</text><text x="8" y="47" className="tipv">{name(yk)} {show(hv.y, 'pct')}</text><text x="8" y="63" className="tipv">Revenue {show(hv.revenue, 'usd')}</text></g>}
+        {hv && <g transform={`translate(${Math.min(hv.cx + 12, w - 190)},${Math.max(hv.cy - 52, 6)})`} pointerEvents="none"><rect width="178" height="72" className="tip" /><text x="8" y="16" className="tipt">{hv.company}</text><text x="8" y="32" className="tipv">{name(xk)} {show(hv.x, 'pct')}</text><text x="8" y="47" className="tipv">{name(yk)} {show(hv.y, 'pct')}</text><text x="8" y="63" className="tipv">Revenue {show(hv.revenue, 'usd', hv.currency)}</text></g>}
       </svg>
       <div className="toolbar"><button className="tool" onClick={exportCsv}>Download CSV</button><CopyLink /></div>
-      <p className="note">Each bubble is one company, with area in proportion to annual revenue. Figures are from each company’s latest 10-K, and fiscal years end on different dates. This is a view of filings, not of prices. Select a bubble to open its research page, or Tab to the map and use the arrow keys.{skipped.length ? ` Not plotted for lack of a figure: ${skipped.map(s => s.ticker).join(', ')}.` : ''}</p>
+      <p className="note">Each bubble is one company, with area in proportion to annual revenue. Figures are from each company’s latest annual report (10-K, or 20-F for Indian companies), and fiscal years end on different dates.{other.length ? ` ${other.map(p => p.company).join(' and ')} ${other.length === 1 ? 'reports' : 'report'} in another currency, so ${other.length === 1 ? 'its bubble has' : 'their bubbles have'} a fixed size and a dashed outline instead of a size set by revenue.` : ''} This is a view of filings, not of prices. Select a bubble to open its research page, or Tab to the map and use the arrow keys.{skipped.length ? ` Not plotted for lack of a figure: ${skipped.map(s => s.ticker).join(', ')}.` : ''}</p>
     </div>
   )
 }

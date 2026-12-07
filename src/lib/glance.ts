@@ -1,5 +1,5 @@
 import type { FundCo } from '../data'
-import { formGroup } from './viz'
+import { formGroup, GROUP_WORDS } from './viz'
 
 const DAY = 864e5
 export const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10)
@@ -34,6 +34,8 @@ export function pulseSummary(i: {
   filings?: { total: number; by: Record<'8-K' | '10-Q' | '10-K', number>; to: string } | null
   newest?: { company: string; form: string; filed: string } | null
   covered: number
+  // How many of the covered companies are in each country, for example { 'United States': 21, India: 2 }.
+  countries?: Record<string, number>
 }): string[] {
   const out: string[] = []
   if (i.fx) {
@@ -43,9 +45,11 @@ export function pulseSummary(i: {
   }
   if (i.filings && i.covered > 0) {
     const f = i.filings
-    const parts = (['8-K', '10-Q', '10-K'] as const).filter(k => f.by[k] > 0).map(k => `${f.by[k]} ${k}`)
+    const parts = (['8-K', '10-Q', '10-K'] as const).filter(k => f.by[k] > 0).map(k => `${f.by[k]} ${GROUP_WORDS[k][f.by[k] === 1 ? 0 : 1]}`)
     const what = f.total === 0 ? 'filed nothing with the SEC' : `filed ${f.total} ${f.total === 1 ? 'report' : 'reports'} with the SEC (${parts.join(', ')})`
-    out.push(`The ${i.covered} US technology companies we follow ${what} in the seven days to ${longDay(f.to)}${i.newest ? `; the most recent is ${i.newest.company}'s Form ${i.newest.form} on ${longDay(i.newest.filed)}` : ''}.`)
+    const where = Object.entries(i.countries ?? {}).filter(([, n]) => n > 0)
+    const who = where.length > 1 ? `The ${i.covered} technology companies we follow (${where.map(([c, n]) => `${n} ${c === 'United States' ? 'US' : c === 'India' ? 'Indian' : `from ${c}`}`).join(', ')})` : `The ${i.covered} ${where[0]?.[0] === 'India' ? 'Indian' : 'US'} technology companies we follow`
+    out.push(`${who} ${what} in the seven days to ${longDay(f.to)}${i.newest ? `; the most recent is ${i.newest.company}'s Form ${i.newest.form} on ${longDay(i.newest.filed)}` : ''}.`)
   }
   return out
 }

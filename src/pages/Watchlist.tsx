@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData, type CompaniesFile, type FilingsFile, type FundCo, type Filing, type FundFile } from '../data'
-import { companyPath, seriesOf, shortUsd, show, yearsOf } from '../lib/statement'
+import { companyPath, seriesOf, shortMoney, show, yearsOf } from '../lib/statement'
+import { currencyOf } from '../data'
 import { newestFiling } from '../lib/glance'
 import { evKey } from '../lib/vizcharts'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
@@ -18,7 +19,7 @@ export function RevenueStrip({ c, big = false }: { c: FundCo; big?: boolean }) {
   const max = Math.max(0, ...pts.map(p => p.v ?? 0))
   if (!pts.length || !(max > 0)) return <span className="mute">No revenue history</span>
   const w = 14, gap = 4, H = 34
-  const label = `${c.company} annual revenue, oldest to newest: ${pts.map(p => `fiscal year ended ${p.x} ${p.v === null ? 'not reported' : shortUsd(p.v)}`).join('; ')}.`
+  const label = `${c.company} annual revenue, oldest to newest: ${pts.map(p => `fiscal year ended ${p.x} ${p.v === null ? 'not reported' : shortMoney(p.v, currencyOf(c))}`).join('; ')}.`
   return (
     <svg className={big ? 'revstrip big' : 'revstrip'} viewBox={`0 0 ${pts.length * (w + gap) - gap} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMinYMax meet">
       {pts.map((p, i) => {
@@ -54,7 +55,7 @@ export function WatchRows({ tickers, data, limit }: { tickers: string[]; data: W
           <li key={t} className="w-row">
             <span className="w-name"><Link to={companyPath(t)}>{name}</Link> <span className="tk">{t}</span></span>
             <span className="w-strip">{c ? <RevenueStrip c={c} /> : <span className="mute">No annual figures</span>}</span>
-            <span className="w-fig"><span className="w-l">Revenue{c ? `, FY ended ${c.fiscalYearEnd}` : ''}</span><b>{c?.metrics.revenue != null ? shortUsd(c.metrics.revenue) : 'n/a'}</b><span className={g === null ? 'mute' : g > 0 ? 'up' : g < 0 ? 'dn' : 'mute'}>{g === null ? 'growth n/a' : `${show(g, 'pct')} on the prior year`}</span></span>
+            <span className="w-fig"><span className="w-l">Revenue{c ? `, FY ended ${c.fiscalYearEnd}` : ''}</span><b>{c?.metrics.revenue != null ? shortMoney(c.metrics.revenue, currencyOf(c)) : 'n/a'}</b><span className={g === null ? 'mute' : g > 0 ? 'up' : g < 0 ? 'dn' : 'mute'}>{g === null ? 'growth n/a' : `${show(g, 'pct')} on the prior year`}</span></span>
             <span className="w-fig"><span className="w-l">Operating margin</span><b>{show(m, 'pct')}</b></span>
             <span className="w-fig w-file"><span className="w-l">Latest filing</span>{last ? <Link to={`/narrative?f=${encodeURIComponent(evKey(last))}`}>Form {last.form}, {day(last.filed)}</Link> : <span className="mute">None in the last 120 days</span>}</span>
             <PinButton ticker={t} name={name} compact />
@@ -70,6 +71,14 @@ export function useWatchData() {
   const data: WatchData = { fund: fund.data, filings: filings.data, profiles: profiles.data }
   const covered = [...new Set([...(fund.data?.companies.map(c => c.ticker) ?? []), ...(profiles.data?.companies.map(c => c.ticker) ?? [])])]
   return { data, covered, loading: (fund.loading && !fund.data) || (profiles.loading && !profiles.data), error: fund.error ?? profiles.error, reload: () => { fund.reload(); filings.reload(); profiles.reload() } }
+}
+
+// "21 US and 2 Indian companies", from the company profiles, so the wording follows the data.
+function coverage(data: WatchData) {
+  const by = new Map<string, number>()
+  for (const p of data.profiles?.companies ?? []) by.set(p.country ?? 'other', (by.get(p.country ?? 'other') ?? 0) + 1)
+  const words = [...by].map(([c, n]) => `${n} ${c === 'United States' ? 'US' : c === 'India' ? 'Indian' : 'other'}`)
+  return words.length ? `Research pages cover ${words.join(' and ')} companies for now.` : ''
 }
 
 const absolute = (path: string) => `${window.location.origin}${window.location.pathname}#${path}`
@@ -142,7 +151,7 @@ export default function Watchlist() {
         <section aria-labelledby="w-add">
           <h2 id="w-add">Add companies</h2>
           <div className="filters"><label>Find a company<input type="search" value={q} placeholder="Name or ticker" onChange={e => setQ(e.target.value)} /></label></div>
-          <p className="note" role="status">{found.length} of {all.length} covered companies{q ? ` match “${q}”` : ''}. Only these 21 US companies have research pages for now.</p>
+          <p className="note" role="status">{found.length} of {all.length} covered companies{q ? ` match “${q}”` : ''}. {coverage(data)}</p>
           <ul className="addlist">
             {found.map(c => <li key={c.ticker}><Link to={companyPath(c.ticker)}>{c.company}</Link> <span className="tk">{c.ticker}</span><PinButton ticker={c.ticker} name={c.company} /></li>)}
           </ul>

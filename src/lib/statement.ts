@@ -1,10 +1,17 @@
 import type { FundCo, FundMetric, FundYear, Profile } from '../data'
 
 const sign = (v: number) => (v < 0 ? '−' : '')
-const money = (v: number) => `${sign(v)}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : `${(Math.abs(v) / 1e6).toFixed(0)}M`}`
-export const shortUsd = (v: number) => `${sign(v)}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(1)}B` : `${(Math.abs(v) / 1e6).toFixed(0)}M`}`
-export const show = (v: number | null | undefined, kind: string) =>
-  v == null ? 'n/a' : kind === 'usd' ? money(v) : kind === 'eps' ? `${sign(v)}$${Math.abs(v).toFixed(2)}` : kind === 'pct' ? `${sign(v)}${Math.abs(v * 100).toFixed(1)}%` : `${sign(v)}${Math.abs(v).toFixed(2)}`
+// Amounts carry the company's presentation currency: US dollars for US GAAP filers, and whatever the 20-F uses for IFRS filers
+// (Infosys reports in US dollars, Wipro in Indian rupees). Nothing is converted between currencies.
+export const CURRENCY_NAME: Record<string, string> = { USD: 'US dollars', INR: 'Indian rupees' }
+const SYMBOL: Record<string, string> = { USD: '$', INR: '₹' }
+const sym = (cur = 'USD') => SYMBOL[cur] ?? `${cur} `
+const scaled = (v: number, d: number) => (Math.abs(v) >= 1e12 ? `${(Math.abs(v) / 1e12).toFixed(d)}T` : Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(d)}B` : `${(Math.abs(v) / 1e6).toFixed(0)}M`)
+const money = (v: number, cur?: string) => `${sign(v)}${sym(cur)}${scaled(v, 2)}`
+export const shortMoney = (v: number, cur?: string) => `${sign(v)}${sym(cur)}${scaled(v, 1)}`
+export const shortUsd = (v: number) => shortMoney(v, 'USD')
+export const show = (v: number | null | undefined, kind: string, cur?: string) =>
+  v == null ? 'n/a' : kind === 'usd' ? money(v, cur) : kind === 'eps' ? `${sign(v)}${sym(cur)}${Math.abs(v).toFixed(2)}` : kind === 'pct' ? `${sign(v)}${Math.abs(v * 100).toFixed(1)}%` : `${sign(v)}${Math.abs(v).toFixed(2)}`
 
 export const STATEMENTS = ['Income statement', 'Balance sheet', 'Cash flow statement'] as const
 export type Statement = (typeof STATEMENTS)[number]

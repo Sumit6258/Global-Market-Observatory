@@ -9,9 +9,12 @@ export interface Filing { ticker: string; company: string; cik?: number; accessi
 export interface FilingsFile { retrievedAt: string; since: string; events: Filing[] }
 
 export interface FundMetric { key: string; label: string; group: string; kind: string; concepts?: string[]; formula?: string }
-export interface FundCo { ticker: string; company: string; cik: number; fiscalYearEnd: string; filed: string; accession: string; metrics: Record<string, number | null>; derived: Record<string, number | null>; concepts: Record<string, string>; missing: string[]; history?: FundYear[] }
-export interface FundYear { fiscalYearEnd: string; filed: string; accession: string; metrics: Record<string, number | null>; derived: Record<string, number | null> }
-export interface Profile { ticker: string; company: string; cik: number; name: string; exchanges: string[]; industry: string | null; sic: string | null; website: string | null; fiscalYearEnd: string | null; country: string | null; state: string | null }
+// currency: the presentation currency of the annual report (absent in data refreshed before it was recorded, which was all US dollars).
+// standard and annualForm: US GAAP and 10-K, or IFRS and 20-F.
+export interface FundCo { ticker: string; company: string; cik: number; fiscalYearEnd: string; filed: string; accession: string; metrics: Record<string, number | null>; derived: Record<string, number | null>; concepts: Record<string, string>; missing: string[]; history?: FundYear[]; currency?: string; standard?: 'US GAAP' | 'IFRS'; annualForm?: '10-K' | '20-F' }
+// withheld: metrics left out for this year on purpose, for example EPS on an earlier share basis.
+export interface FundYear { fiscalYearEnd: string; filed: string; accession: string; metrics: Record<string, number | null>; derived: Record<string, number | null>; withheld?: string[] }
+export interface Profile { ticker: string; company: string; cik: number; name: string; exchanges: string[]; industry: string | null; sic: string | null; website: string | null; fiscalYearEnd: string | null; country: string | null; state: string | null; latestAnnual?: { form: string; period: string; filed: string; accession: string } | null }
 export interface CompaniesFile { retrievedAt: string; companies: Profile[] }
 export interface FundFile { retrievedAt: string; schema: FundMetric[]; unmapped: string[]; companies: FundCo[] }
 
@@ -43,14 +46,18 @@ export const etTime = (iso: string) => new Date(iso).toLocaleString('en-US', { t
 const ITEMS: Record<string, string> = { '1.01': 'entry into a material agreement', '1.02': 'termination of a material agreement', '1.03': 'bankruptcy or receivership', '2.01': 'completion of an acquisition or disposition', '2.02': 'results of operations and financial condition', '2.03': 'creation of a direct financial obligation', '2.04': 'triggering events that accelerate an obligation', '3.01': 'notice of delisting or listing-standard failure', '3.02': 'unregistered sales of equity securities', '4.01': 'change in certifying accountant', '4.02': 'non-reliance on previously issued financial statements', '5.01': 'change in control', '5.02': 'departure or appointment of directors or officers', '5.03': 'amendment to articles or bylaws', '5.07': 'submission of matters to a shareholder vote', '7.01': 'Regulation FD disclosure', '8.01': 'other events', '9.01': 'financial statements and exhibits' }
 // Categories come only from official 8-K item numbers, never from guesswork.
 const CAT: [string, string[]][] = [['Financial results', ['2.02']], ['Leadership changes', ['5.02']], ['Material agreements', ['1.01', '1.02']], ['Bankruptcy or receivership', ['1.03']], ['Completed acquisitions and disposals', ['2.01']], ['Securities and financing', ['2.03', '2.04', '3.02']], ['Regulatory, listing and accounting', ['3.01', '4.01', '4.02']]]
-export const CATEGORY_NAMES = [...CAT.map(c => c[0]), 'Other disclosures', 'Periodic reports']
+export const CATEGORY_NAMES = [...CAT.map(c => c[0]), 'Other disclosures', 'Foreign issuer reports (6-K)', 'Periodic reports']
 export const categoriesOf = (e: Filing): string[] => {
+  // A 6-K has no item numbers, so its subject is not classified; it gets a category of its own rather than a guess.
+  if (e.form.startsWith('6-K')) return ['Foreign issuer reports (6-K)']
   if (!e.form.startsWith('8-K')) return ['Periodic reports']
   const hit = [...new Set(e.items.map(i => CAT.find(c => c[1].includes(i))?.[0]).filter((x): x is string => !!x))]
   return hit.length ? hit : ['Other disclosures']
 }
 export const itemText = (e: Filing) => {
   const base = e.form.startsWith('8-K') ? (e.items.length ? `Reports: ${e.items.map(i => `${i} ${ITEMS[i] ?? 'other item'}`).join('; ')}.` : 'Current report.')
+    : e.form.startsWith('6-K') ? 'Report of a foreign private issuer. Form 6-K has no item numbers, so its subject is not classified here; open the filing to read it.'
+    : e.form.startsWith('20-F') ? `Annual report of a foreign private issuer${e.period ? ` for the fiscal year ended ${e.period}` : ''}.`
     : e.form.startsWith('10-K') ? `Annual report${e.period ? ` for the fiscal year ended ${e.period}` : ''}.`
       : `Quarterly report${e.period ? ` for the period ended ${e.period}` : ''}.`
   return e.form.endsWith('/A') ? `Amendment. ${base}` : base
@@ -65,3 +72,5 @@ export const effStatus = (d: DS): Status => {
 
 // The published USD/INR series: one value per date, oldest first.
 export interface FxFile { asOf: string; retrievedAt: string; dates: string[]; values: number[] }
+
+export const currencyOf = (c: { currency?: string } | null | undefined) => c?.currency ?? 'USD'

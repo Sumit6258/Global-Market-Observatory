@@ -338,3 +338,34 @@ nav[aria-label=Primary] .count{font-size:12px;color:var(--cobalt);font-weight:60
 .ch-src{grid-column:1/-1;margin:0}
 details.profile{margin:8px 0 0}details.profile>summary{cursor:pointer;font-weight:600;padding:8px 0}
 @media(max-width:760px){.cohead{grid-template-columns:minmax(0,1fr)}.ch-figs dd{font-size:19px}}
+
+/* Pulse first screen: headline, data summary and the at-a-glance tiles fit in one desktop screen. */
+@media(min-width:761px){.hero{padding:28px 0 18px;gap:40px}.hero h1{font-size:clamp(32px,3.6vw,50px);margin:.2em 0 .35em}.hero .summary{font-size:18px;line-height:1.5;margin-bottom:.4em}.hero + section{padding-top:24px}.hero + section h2{margin-top:0}}
+
+/* Disclosure categories */
+.catbars{list-style:none;padding:0;margin:10px 0 6px;max-width:860px}
+.catbars button{display:grid;grid-template-columns:minmax(150px,260px) 1fr 44px;gap:14px;align-items:center;width:100%;min-height:40px;padding:4px 6px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left;color:var(--ink);font-size:14px}
+.catbars button:hover{background:var(--surface)}
+.cb-bar{height:14px;background:color-mix(in srgb,var(--line) 45%,transparent)}.cb-bar i{display:block;height:100%;background:var(--ink)}
+.catbars button[aria-pressed=true]{background:var(--surface)}.catbars button[aria-pressed=true] .cb-bar i{background:var(--cobalt)}.catbars button[aria-pressed=true] .cb-name{font-weight:600}
+.cb-n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+@media(max-width:760px){.catbars button{grid-template-columns:minmax(0,1fr) 40px;min-height:44px;gap:4px 10px}.cb-bar{grid-column:1/-1;grid-row:2}}
+
+/* Cash flow composition */
+.cashflow{margin:6px 0 10px}.cashflow svg{width:100%;height:auto;display:block}
+.cashflow .grid{stroke:var(--line)}.cashflow .zero{stroke:var(--ink);stroke-width:1}
+.cf-ocf{fill:var(--cobalt)}.cf-capex{fill:var(--c3)}.cf-gap{fill:var(--mute)}
+.cf-fcf{stroke:var(--ink);stroke-width:2.5}.cf-fcfdot{fill:var(--ink)}
+.cf-sel{fill:color-mix(in srgb,var(--cobalt) 10%,transparent)}
+.keyrow i.sw.cf-ocf{background:var(--cobalt)}.keyrow i.sw.cf-capex{background:var(--c3)}.keyrow i.sw.cf-fcfk{background:var(--ink);height:3px;vertical-align:middle}
+
+/* Ecosystem on phones: the value chain as a stack */
+.vstack{margin:6px 0 18px}.vs-cap{font-size:13px;margin:0 0 8px}
+.vstack ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
+.vstack li{position:relative}.vstack li+li::before{content:'';position:absolute;left:15px;top:-6px;height:10px;border-left:1px solid var(--mute)}
+.vstack button{display:grid;grid-template-columns:28px minmax(0,1fr) 30px;grid-template-rows:auto auto;gap:4px 10px;align-items:center;width:100%;min-height:52px;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left;color:var(--ink)}
+.vs-n{grid-row:1/3;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--ink);font-size:13px;font-weight:600}
+.vs-name{font-size:15px;font-weight:600}.vs-c{grid-row:1/3;grid-column:3;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.vs-bar{grid-column:2;display:flex;height:10px}.vs-bar i{display:block;height:100%}
+.vs-bar i.core,.vs-k.core{background:var(--ink)}.vs-bar i.enabling,.vs-k.enabling{background:color-mix(in srgb,var(--ink) 55%,var(--paper))}.vs-bar i.adjacent,.vs-k.adjacent{background:repeating-linear-gradient(90deg,var(--mute) 0 3px,transparent 3px 5px)}
+.vs-k{display:inline-block;width:10px;height:10px;margin:0 3px 0 4px;vertical-align:-1px}

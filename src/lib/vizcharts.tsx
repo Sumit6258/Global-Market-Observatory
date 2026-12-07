@@ -197,7 +197,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
     else if (ev.key === 'Escape' && selectedKey === m.key) { ev.preventDefault(); onSelect(m.e) }
   }
   return (
-    <div className="timeline" ref={box}>
+    <div className="timeline" ref={box} data-avoid-float="">
       <svg ref={svgRef} width={w} height={h} role="group" aria-label="Filing timeline: one row per company, one marker per filing. Use the arrow keys to move between filings.">
         {weeksT.map(t => <g key={t}><line x1={X(t)} x2={X(t)} y1={T - 6} y2={h - 6} className="grid" /><text x={X(t)} y={14} textAnchor="middle" className="ax">{dfmt(t, false)}</text></g>)}
         {rows.map((r, i) => r.head ? <text key={i} x={4} y={r.y + 15} className="lh">{r.head}</text> : <g key={i}><line x1={L} x2={w - R} y1={r.y + RH / 2} y2={r.y + RH / 2} className="row" /><text x={L - 8} y={r.y + RH / 2 + 4} textAnchor="end" className="tk">{r.ticker}</text></g>)}
@@ -339,6 +339,69 @@ export function CompareChart({ series, labels, fmt, title }: { series: CSeries[]
         <rect x={m.l} y={m.t} width={w - m.l - m.r} height={h - m.t - m.b} fill="transparent" style={{ touchAction: 'pan-y' }} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} />
       </svg>
       <p className="keyrow">{series.map((s, k) => <span key={s.id} className={`cs cs${k}`}><svg width="20" height="14" aria-hidden="true"><line x1="0" x2="20" y1="7" y2="7" className="cl" /><path d={SHAPES(10, 7, k)} className="cm" /></svg> {s.full ?? s.name}</span>)}</p>
+    </div>
+  )
+}
+
+// Disclosure categories as ranked bars. Each bar is a button that filters the Narrative to that category.
+export function CategoryBars({ rows, total, active, onPick }: { rows: { name: string; n: number }[]; total: number; active: string; onPick: (name: string) => void }) {
+  const max = Math.max(1, ...rows.map(r => r.n))
+  if (!rows.length) return <p className="mute">No filings match these filters.</p>
+  return (
+    <ul className="catbars" aria-label="Filings by disclosure category">
+      {rows.map(r => (
+        <li key={r.name}>
+          <button aria-pressed={active === r.name} onClick={() => onPick(active === r.name ? 'All' : r.name)}>
+            <span className="cb-name">{r.name}</span>
+            <span className="cb-bar" aria-hidden="true"><i style={{ width: `${(r.n / max) * 100}%` }} /></span>
+            <span className="cb-n">{r.n}<span className="sr-only"> of {total} filings</span></span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// Where operating cash went, per fiscal year: operating cash flow and capital expenditure as paired bars, and free cash flow
+// (their difference, calculated) as a marker. Values come straight from the annual 10-K observations; a missing value is a gap.
+export interface CashYear { fye: string; ocf: number | null; capex: number | null; fcf: number | null }
+export function CashFlowChart({ years, fmt, active, company }: { years: CashYear[]; fmt: (v: number) => string; active?: string | null; company: string }) {
+  const [ref, w] = useWidth()
+  const H = 250, L = 64, R = 10, T = 18, B = 30
+  const vals = years.flatMap(y => [y.ocf, y.capex === null ? null : -y.capex, y.fcf]).filter((v): v is number => v !== null)
+  if (!years.length || !vals.length) return <p className="mute">No cash flow figures on file.</p>
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals)
+  const y = (v: number) => T + ((hi - v) / (hi - lo || 1)) * (H - T - B)
+  const slot = (w - L - R) / years.length, bw = Math.min(26, slot / 3.2)
+  const lab = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const ticks = [hi, 0, lo].filter((v, i, a) => a.indexOf(v) === i)
+  const bar = (x: number, v: number | null, cls: string) => v === null ? <rect x={x} y={y(0) - 1} width={bw} height={2} className="cf-gap" /> : <rect x={x} y={Math.min(y(0), y(v))} width={bw} height={Math.max(1, Math.abs(y(v) - y(0)))} className={cls} />
+  return (
+    <div ref={ref} className="cashflow">
+      <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={`${company}: operating cash flow, capital expenditure and free cash flow by fiscal year, oldest to newest. Details in the table that follows.`}>
+        {ticks.map(t => <g key={t}><line x1={L} x2={w - R} y1={y(t)} y2={y(t)} className="grid" /><text x={L - 8} y={y(t) + 4} textAnchor="end" className="tk">{t === 0 ? '0' : fmt(t)}</text></g>)}
+        <line x1={L} x2={w - R} y1={y(0)} y2={y(0)} className="zero" />
+        {years.map((yr, i) => {
+          const cx = L + slot * i + slot / 2
+          return (
+            <g key={yr.fye} className={active === yr.fye ? 'on' : undefined}>
+              {active === yr.fye && <rect x={cx - slot / 2 + 2} y={T - 10} width={slot - 4} height={H - T - B + 12} className="cf-sel" />}
+              {bar(cx - bw - 1, yr.ocf, 'cf-ocf')}
+              {bar(cx + 1, yr.capex === null ? null : -yr.capex, 'cf-capex')}
+              {yr.fcf !== null && <><line x1={cx - bw - 5} x2={cx + bw + 5} y1={y(yr.fcf)} y2={y(yr.fcf)} className="cf-fcf" /><circle cx={cx} cy={y(yr.fcf)} r={3.5} className="cf-fcfdot" /></>}
+              <text x={cx} y={H - 10} textAnchor="middle" className="tk">{slot < 70 ? `’${yr.fye.slice(2, 4)}` : lab(yr.fye)}</text>
+              <title>{`Fiscal year ended ${yr.fye}. Operating cash flow ${yr.ocf === null ? 'not reported' : fmt(yr.ocf)}; capital expenditure ${yr.capex === null ? 'not reported' : fmt(yr.capex)}; free cash flow ${yr.fcf === null ? 'not available' : fmt(yr.fcf)}.`}</title>
+            </g>
+          )
+        })}
+      </svg>
+      <div className="keyrow" aria-hidden="true"><span><i className="sw cf-ocf" /> Operating cash flow</span><span><i className="sw cf-capex" /> Capital expenditure, drawn below zero as cash spent</span><span><i className="sw cf-fcfk" /> Free cash flow (calculated: the first minus the second)</span></div>
+      {/* A table ignores width: 1px, so the hidden table sits in a hidden box rather than carrying the class itself. */}
+      <div className="sr-only"><table>
+        <caption>{company} cash flow by fiscal year</caption>
+        <thead><tr><th scope="col">Fiscal year ended</th><th scope="col">Operating cash flow</th><th scope="col">Capital expenditure</th><th scope="col">Free cash flow</th></tr></thead>
+        <tbody>{years.map(yr => <tr key={yr.fye}><th scope="row">{yr.fye}</th><td>{yr.ocf === null ? 'not reported' : fmt(yr.ocf)}</td><td>{yr.capex === null ? 'not reported' : fmt(yr.capex)}</td><td>{yr.fcf === null ? 'not available' : fmt(yr.fcf)}</td></tr>)}</tbody>
+      </table></div>
     </div>
   )
 }

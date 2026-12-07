@@ -12,7 +12,7 @@ import { category } from '../lib/ecosystem'
 import { PinButton } from '../lib/pin'
 import { RevenueStrip } from './Watchlist'
 import { newestFiling } from '../lib/glance'
-import { evKey } from '../lib/vizcharts'
+import { CashFlowChart, FilingTimeline, evKey } from '../lib/vizcharts'
 
 const FILTERS = ['All', '8-K', '10-Q', '10-K', 'Amendments']
 const href = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`)
@@ -27,6 +27,7 @@ export default function Company() {
   const [tab, setTab] = useState<Statement>('Income statement')
   const [flt, setFlt] = useState('All')
   const [year, setYear] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
   const co = fund.data?.companies.find(c => c.ticker === T)
   const pr = prof.data?.companies.find(c => c.ticker === T)
   const waiting = fund.loading || prof.loading
@@ -116,6 +117,12 @@ export default function Company() {
             {chart('Free cash flow', 'freeCashFlow', 'derived', 'bar', shortUsd)}
             {chart('Revenue growth', 'revenueGrowth', 'derived', 'line', pct, 'pp')}
           </div>
+          <h3>Where operating cash went</h3>
+          <CashFlowChart company={name} fmt={shortUsd} active={year} years={seriesOf(ys, 'operatingCashFlow', 'metrics').map(p => {
+            const h = ys.find(x => x.fiscalYearEnd === p.x)
+            return { fye: p.x, ocf: h?.metrics.operatingCashFlow ?? null, capex: h?.metrics.capex ?? null, fcf: h?.derived.freeCashFlow ?? null }
+          })} />
+          <p className="note">Free cash flow here is operating cash flow minus capital expenditure, calculated the same way for every company. Some companies, Amazon among them, publish their own free cash flow measures defined differently. <Link to="/methodology/metrics/defs">Definitions</Link></p>
         </section>
       )}
 
@@ -143,10 +150,14 @@ export default function Company() {
         <div className="seg" role="group" aria-label="Filing type">{FILTERS.map(x => <button key={x} aria-pressed={flt === x} onClick={() => setFlt(x)}>{x}</button>)}</div>
         {!fil.data ? (fil.loading ? <Loading h={200} label="Loading filings" /> : <p className="mute">Filings are not available yet.</p>) : (
           <>
+            {fil.data && (fil.data.events.some(e => e.ticker === T)) && (
+              <FilingTimeline events={fil.data.events.filter(e => e.ticker === T)} visible={e => events.includes(e)} selectedKey={picked} group="company" from={fil.data.since} to={[fil.data.retrievedAt.slice(0, 10), ...fil.data.events.map(e => e.filed)].sort().pop() as string}
+                onSelect={e => { const k = evKey(e); setPicked(k === picked ? null : k); if (k !== picked) setTimeout(() => document.getElementById(`fl-${k}`)?.scrollIntoView({ block: 'nearest' }), 50) }} />
+            )}
             <p className="note">{events.length} filings in the last 120 days that the refresh keeps. {cik ? <a href={edgarCompanyUrl(cik)}>All filings on SEC EDGAR</a> : null}</p>
             <ul className="plain">
               {events.map(e => (
-                <li key={e.accession ?? e.url}>
+                <li key={e.accession ?? e.url} id={`fl-${evKey(e)}`} className={picked === evKey(e) ? 'pick' : undefined}>
                   <b><a href={e.url}>Form {e.form}{e.form.endsWith('/A') ? ' (amendment)' : ''}</a></b>
                   <div className="mute">Filed {e.filed}, accepted {etTime(e.accepted)}{e.accession ? `, accession ${e.accession}` : ''}. Source: SEC EDGAR.</div>
                   <div>{itemText(e)} Category: {categoriesOf(e).join(', ')}.</div>

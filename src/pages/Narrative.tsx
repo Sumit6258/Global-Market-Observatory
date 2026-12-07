@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CATEGORY_NAMES, ago, categoriesOf, effStatus, etTime, itemText, useData, useStatus, type Filing, type FilingsFile } from '../data'
 import { weekBuckets, weekStart } from '../lib/viz'
-import { ActivityBars, FilingTimeline, evKey, useNarrow } from '../lib/vizcharts'
-import { LIST_PAGE, visibleCount } from '../lib/viz'
+import { ActivityBars, CategoryBars, FilingTimeline, evKey, useNarrow } from '../lib/vizcharts'
+import { LIST_PAGE, categoryCounts, visibleCount } from '../lib/viz'
 import { downloadText, toCsv } from '../lib/csv'
 import { CopyLink, Failed, Loading, usePageTitle } from '../lib/page'
 import { useQueryParam, useSetParams } from '../lib/urlstate'
@@ -48,6 +48,8 @@ export default function Narrative() {
   const base = events.filter(e => (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && (cat === 'All' || categoriesOf(e).includes(cat)))
   const inWeek = (e: Filing) => !week || weekStart(e.filed) === week
   const list = base.filter(inWeek)
+  // The category bars ignore the category filter itself, so every category stays visible and selectable.
+  const forCats = events.filter(e => (co === 'All' || (co === 'mine' ? mine.includes(e.ticker) : e.ticker === co)) && (form === 'All' || e.form === form) && inWeek(e))
   // The list renders a page at a time. Changing any filter starts again from the first page.
   const sig = `${co}|${form}|${cat}|${week}`
   const [page, setPage] = useState({ sig, n: LIST_PAGE })
@@ -91,6 +93,10 @@ export default function Narrative() {
           <h2>Filings per week</h2>
           <ActivityBars events={base} from={data.since} to={to} picked={week} onPick={w => setWeek(w ?? '')} />
           <p className="note">{week ? <>Showing the week starting {week}. <button className="lnk" onClick={() => setWeek('')}>Show all weeks</button></> : 'Select a week to list only its filings.'}</p>
+          <h2>What they disclosed</h2>
+          <p className="note">Filings by category over the same period and filters, using only the item numbers each 8-K reports. 10-K and 10-Q are periodic reports. A filing that reports items from two categories counts in both. Select a category to list only its filings.</p>
+          <CategoryBars rows={categoryCounts(forCats, categoriesOf, CATEGORY_NAMES)} total={forCats.length} active={cat} onPick={setCat} />
+
           {(
             <>
               <h2>Timeline</h2>

@@ -143,17 +143,49 @@ function EcoMap({ f, setF, selected, select }: { f: Filters; setF: SetF; selecte
   )
 }
 
+// Phones: the seven layers as one stacked figure, so the shape of the value chain is visible before any list.
+// Each row counts the companies placed in that layer under the current filters, split by how central their role is.
+function ValueStack({ f, onOpen }: { f: Filters; onOpen: (n: number) => void }) {
+  const rows = LAYERS.map(l => {
+    const seen = new Map<string, Part>()
+    for (const lane of lanesIn(l.n)) for (const it of lane.items) if (!it.ghost && membershipActive(it.e, it.m, f) && !seen.has(it.e.id)) seen.set(it.e.id, it.m.part)
+    const by = { core: 0, enabling: 0, adjacent: 0 } as Record<Part, number>
+    for (const p of seen.values()) by[p]++
+    return { l, by, n: seen.size }
+  })
+  const max = Math.max(1, ...rows.map(r => r.n))
+  return (
+    <div className="vstack" role="group" aria-label="The seven layers, from hardware to services">
+      <p className="mute vs-cap">Each layer depends on the one above it. Bars count companies by role: <span className="vs-k core" aria-hidden="true" />core, <span className="vs-k enabling" aria-hidden="true" />enabling, <span className="vs-k adjacent" aria-hidden="true" />adjacent. Tap a layer to open it.</p>
+      <ol>
+        {rows.map(({ l, by, n }) => (
+          <li key={l.n}>
+            <button onClick={() => onOpen(l.n)} aria-label={`Layer ${l.n}, ${l.name}: ${n} companies, ${by.core} core, ${by.enabling} enabling, ${by.adjacent} adjacent. Open this layer.`}>
+              <span className="vs-n" aria-hidden="true">{l.n}</span>
+              <span className="vs-name" aria-hidden="true">{l.name}</span>
+              <span className="vs-bar" aria-hidden="true">{(['core', 'enabling', 'adjacent'] as Part[]).map(p => by[p] ? <i key={p} className={p} style={{ width: `${(by[p] / max) * 100}%` }} /> : null)}</span>
+              <span className="vs-c" aria-hidden="true">{n}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
 function Accordion({ f, setF, select }: { f: Filters; setF: SetF; select: (id: string) => void }) {
   const [open, setOpen] = useState<number[]>([1])
+  const openLayer = (n: number) => { if (!open.includes(n)) setOpen([...open, n]); setTimeout(() => document.getElementById(`acc-h-${n}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50) }
   return (
     <div>
+      <ValueStack f={f} onOpen={openLayer} />
       {LAYERS.map(l => {
         const isOpen = open.includes(l.n)
         const lanes = lanesIn(l.n).map(x => ({ ...x, items: x.items.filter(i => membershipActive(i.e, i.m, f)) })).filter(x => x.items.length)
         const count = ENTITIES.filter(e => chipActive(e, l.n, f)).length
         return (
           <section key={l.n} aria-label={l.name}>
-            <h2 className="acc-h"><button aria-expanded={isOpen} aria-controls={`acc-${l.n}`} onClick={() => setOpen(isOpen ? open.filter(x => x !== l.n) : [...open, l.n])}><span>{l.n}. {l.name}</span><span className="mute">{count}</span></button></h2>
+            <h2 className="acc-h" id={`acc-h-${l.n}`}><button aria-expanded={isOpen} aria-controls={`acc-${l.n}`} onClick={() => setOpen(isOpen ? open.filter(x => x !== l.n) : [...open, l.n])}><span>{l.n}. {l.name}</span><span className="mute">{count}</span></button></h2>
             {isOpen && (
               <div id={`acc-${l.n}`}>
                 <p className="mute">{l.summary}</p>
@@ -425,7 +457,13 @@ export default function Ecosystem() {
         <div className="seg" role="group" aria-label="View">
           {VIEWS.map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{t}</button>)}
         </div>
-        <FilterBar f={f} setF={setF} onReset={reset} />
+        {mobile ? (
+          // Phones: the filters fold away so the value chain is the first thing below the title.
+          <details className="pickco">
+            <summary>Filters ({[f.q && `“${f.q}”`, f.region !== 'Global' && f.region, f.status !== 'All' && f.status, f.part !== 'All' && PART[f.part as Part], f.layer !== null && `layer ${f.layer}`, f.cat && category(f.cat)?.name].filter(Boolean).join(', ') || 'none'})</summary>
+            <FilterBar f={f} setF={setF} onReset={reset} />
+          </details>
+        ) : <FilterBar f={f} setF={setF} onReset={reset} />}
         <p className="note">{shown} of {s.entities} companies and organisations match. {s.checkedMemberships} of {s.memberships} role classifications and {s.checkedRelations} of {s.relations} relationships are checked against a source. The rest have an identified source that is not yet checked. <Link to="/methodology/coverage/matrix">Coverage</Link></p>
         {splat && !selected && <p>No entry has the identifier “{splat}”. <button className="link" onClick={reset}>Back to the full ecosystem</button></p>}
         {view === 'map' && !mobile && <Legend />}

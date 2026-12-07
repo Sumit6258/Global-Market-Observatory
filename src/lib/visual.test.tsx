@@ -55,3 +55,40 @@ describe('Pulse summary', () => {
     expect(pulseSummary({ fx: { value: 90, asOf: '2026-12-06', monthChange: null }, filings: null, covered: 0 })).toEqual(['The US dollar was worth 90.00 Indian rupees on the 6 Dec 2026 reference rate.'])
   })
 })
+
+import { categoryCounts } from './viz'
+import { CashFlowChart } from './vizcharts'
+
+describe('disclosure categories', () => {
+  const cats = (e: { c: string[] }) => e.c
+  it('counts each filing once per category, largest first, and drops empty categories', () => {
+    const rows = categoryCounts([{ c: ['A'] }, { c: ['A', 'B'] }, { c: ['B', 'B'] }, { c: ['C'] }, { c: ['A'] }], cats, ['A', 'B', 'C', 'D'])
+    expect(rows).toEqual([{ name: 'A', n: 3 }, { name: 'B', n: 2 }, { name: 'C', n: 1 }])
+  })
+  it('breaks ties in the documented category order', () => {
+    expect(categoryCounts([{ c: ['B'] }, { c: ['A'] }], cats, ['A', 'B']).map(r => r.name)).toEqual(['A', 'B'])
+  })
+})
+
+describe('cash flow chart', () => {
+  const years = [
+    { fye: '2021-01-31', ocf: -45e6, capex: 35e6, fcf: -80e6 },
+    { fye: '2022-01-31', ocf: 110e6, capex: null, fcf: null },
+    { fye: '2023-01-31', ocf: 545e6, capex: 25e6, fcf: 520e6 },
+  ]
+  const html = renderToStaticMarkup(<CashFlowChart years={years} company="Example" fmt={v => `${v / 1e6}M`} active="2023-01-31" />)
+  it('lists every year in an accessible table, saying when a value is missing', () => {
+    expect(html.match(/<tr>/g)).toHaveLength(4)
+    expect(html).toContain('<div class="sr-only"><table>')
+    expect(html).toContain('<th scope="row">2022-01-31</th><td>110M</td><td>not reported</td><td>not available</td>')
+  })
+  it('draws a missing value as a gap and keeps a negative operating cash flow below zero', () => {
+    expect(html.match(/class="cf-gap"/g)).toHaveLength(1)
+    expect(html.match(/class="cf-fcf"/g)).toHaveLength(2)
+    expect(html).toContain('-80M')
+  })
+  it('labels the zero line and highlights the selected year', () => {
+    expect(html).toMatch(/>0<\/text>/)
+    expect(html.match(/class="cf-sel"/g)).toHaveLength(1)
+  })
+})

@@ -386,6 +386,78 @@ await check('visual: the filing timeline is drawn on phones and a tap shows the 
   await ctx.close()
 })
 
+// ---------- Phase 13: structure on phones, disclosures, cash flow ----------
+await check('p13: the Pulse at-a-glance tiles are fully on the first screen at 1440x900', async () => {
+  const { ctx, page } = await fresh({ width: 1440, height: 900 })
+  await page.goto(`http://localhost:${PORT}/`); await page.waitForLoadState('networkidle'); await page.waitForTimeout(400)
+  const b = await page.evaluate(() => Math.max(...[...(document.getElementById('glance-h')?.closest('section')?.children ?? [])].map(c => c.getBoundingClientRect().bottom), 9999 * (document.getElementById('glance-h') ? 0 : 1)))
+  await ctx.close()
+  expect(b <= 900, `tiles end at ${Math.round(b)}px`)
+})
+{
+  const { ctx, page, errors } = await fresh()
+  await check('p13: disclosure category bars filter the Narrative and stay selectable', async () => {
+    await go(page, '/narrative')
+    const bars = page.getByRole('list', { name: 'Filings by disclosure category' }).getByRole('button')
+    expect(await bars.count() >= 4, `bars ${await bars.count()}`)
+    await page.getByRole('button', { name: /^Leadership changes/ }).click(); await page.waitForTimeout(250)
+    expect(decodeURIComponent(page.url().replace(/\+/g, ' ')).includes('cat=Leadership changes'), page.url())
+    expect(await page.getByRole('button', { name: /^Leadership changes/ }).getAttribute('aria-pressed') === 'true', 'not pressed')
+    const items = await page.locator('h2:has-text("All filings") ~ ul.plain > li').allInnerTexts()
+    expect(items.length > 0 && items.every(t => /Leadership changes/.test(t)), 'other categories listed')
+    expect(await bars.count() >= 4, 'other categories disappeared')
+    await page.getByRole('button', { name: /^Leadership changes/ }).click(); await page.waitForTimeout(250)
+    expect(!page.url().includes('cat='), 'filter not cleared')
+  })
+  await check('p13: a company page shows its cash flow by year, with a table for screen readers', async () => {
+    await go(page, '/company/AMZN')
+    expect(await page.getByRole('img', { name: /operating cash flow, capital expenditure and free cash flow/ }).isVisible(), 'chart missing')
+    expect(await page.locator('.cashflow table tbody tr').count() === 6, 'table rows')
+    expect(/Amazon among them/.test(await page.locator('#history').innerText()), 'definition note missing')
+  })
+  await check('p13: selecting a year highlights it in the cash flow chart too', async () => {
+    await page.locator('#history .seg button').first().click(); await page.waitForTimeout(200)
+    expect(await page.locator('.cashflow .cf-sel').count() === 1, 'no highlight')
+  })
+  await check('p13: a company filing timeline selects the matching filing in the list', async () => {
+    await go(page, '/company/AMZN')
+    const marks = page.locator('#disclosures svg[aria-label^="Filing timeline"] g[role=button]')
+    expect(await marks.count() >= 3, `markers ${await marks.count()}`)
+    const id = await marks.first().getAttribute('data-id')
+    await marks.first().click(); await page.waitForTimeout(200)
+    expect(await page.locator(`#disclosures li.pick`).count() === 1 && (await page.locator('#disclosures li.pick').getAttribute('id')) === `fl-${id}`, 'list not highlighted')
+  })
+  await check('p13: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
+  await ctx.close()
+}
+await check('p13: on phones the ecosystem opens with the value-chain stack, filters folded', async () => {
+  const { ctx, page } = await fresh({ width: 390, height: 844 })
+  await go(page, '/technology-ecosystem')
+  const rows = page.getByRole('group', { name: /seven layers/ }).getByRole('button')
+  expect(await rows.count() === 7, `rows ${await rows.count()}`)
+  const stack = await page.$$eval('.vstack .vs-c', els => els.map(e => e.textContent).join())
+  const acc = await page.$$eval('h2.acc-h button .mute', els => els.map(e => e.textContent).join())
+  expect(stack === acc, `${stack} vs ${acc}`)
+  expect(await page.locator('details.pickco').getAttribute('open') === null, 'filters not folded')
+  const top = await page.locator('.vstack').evaluate(e => e.getBoundingClientRect().top)
+  expect(top < 844, `stack starts at ${Math.round(top)}px`)
+  await rows.nth(4).click(); await page.waitForTimeout(500)
+  expect(await page.locator('#acc-h-5 button').getAttribute('aria-expanded') === 'true', 'layer 5 not opened')
+  await ctx.close()
+})
+await check('p13: on phones the Top button steps aside over the filing timeline', async () => {
+  const { ctx, page } = await fresh({ width: 390, height: 844 })
+  await go(page, '/narrative')
+  await page.evaluate(() => { const t = document.querySelector('.timeline'); window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY + t.offsetHeight - 700) })
+  await page.waitForTimeout(300)
+  const overTimeline = await page.evaluate(() => { const r = document.querySelector('.timeline').getBoundingClientRect(); return window.scrollY > 900 && r.bottom > innerHeight - 150 && r.top < innerHeight - 40 })
+  expect(overTimeline, 'setup: the timeline is not under the corner')
+  expect(await page.locator('.totop').count() === 0, 'Top button shown over the timeline')
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(300)
+  expect(await page.locator('.totop').count() === 1, 'Top button missing away from the timeline')
+  await ctx.close()
+})
+
 // ---------- Layout at seven widths, with pinned companies ----------
 for (const width of WIDTHS) {
   await check(`layout ${width}px: no page scrolls sideways`, async () => {

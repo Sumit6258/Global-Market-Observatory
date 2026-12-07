@@ -55,6 +55,10 @@ The production site is https://globalmarkets.sumitsuman.com/, served from the do
 | Compare companies: up to four companies over six fiscal years, indexed revenue, margins, cash flow (fundamentals, not prices) | Implemented and browser-tested |
 | Pulse opening summary: two sentences written only from the USD/INR reference rate and the SEC filings of the covered companies, with their dates | Implemented and browser-tested |
 | Company headline figures: latest 10-K revenue with a six-year revenue strip, growth, operating margin, net income, free cash flow and latest filing, above the history charts; identifiers in a collapsible profile | Implemented and browser-tested |
+| Cash flow composition on each company page: operating cash flow and capital expenditure as paired bars per fiscal year, free cash flow (calculated) as a marker, missing values as gaps, with a hidden data table for screen readers | Implemented and browser-tested |
+| Company filing timeline: the company's own filings over the last 120 days, selecting a marker highlights the filing in the list | Implemented and browser-tested |
+| Disclosure categories (Narrative): filings by category from official 8-K item numbers, each bar filters the Narrative | Implemented and browser-tested |
+| Ecosystem on phones: the seven layers as a stacked figure with company counts by role, each row opens its layer; filters folded away | Implemented and browser-tested |
 | Company financial history charts (revenue, net income, operating margin, free cash flow, growth): year-on-year tooltips, one selected year highlighted across every chart and the statements table | Implemented and browser-tested |
 | Pulse: index performance, sector treemap, market breadth, top gainers and losers | Blocked by market-data availability |
 | Comparison Lab on prices: normalized performance, drawdown and volatility | Blocked by market-data availability |

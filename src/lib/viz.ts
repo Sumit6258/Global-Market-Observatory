@@ -136,3 +136,10 @@ export function visibleCount(total: number, shown: number, selectedIndex = -1) {
   const n = Math.max(LIST_PAGE, shown)
   return Math.min(total, selectedIndex >= n ? selectedIndex + 1 : n)
 }
+
+// Filings per disclosure category, largest first. A filing reporting items from two categories counts in both.
+export function categoryCounts<T>(events: T[], categoriesOf: (e: T) => string[], order: string[]): { name: string; n: number }[] {
+  const n = new Map(order.map(c => [c, 0]))
+  for (const e of events) for (const c of new Set(categoriesOf(e))) n.set(c, (n.get(c) ?? 0) + 1)
+  return [...n].map(([name, v]) => ({ name, n: v })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || order.indexOf(a.name) - order.indexOf(b.name))
+}

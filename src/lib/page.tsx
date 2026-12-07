@@ -23,7 +23,9 @@ export const reduceMotion = () => typeof matchMedia === 'function' && matchMedia
 export function BackToTop() {
   const [show, setShow] = useState(false)
   useEffect(() => {
-    const on = () => setShow(window.scrollY > 900)
+    // On phones the button steps aside while a chart with tappable marks (data-avoid-float) sits under its corner.
+    const covered = () => window.innerWidth <= 760 && [...document.querySelectorAll('[data-avoid-float]')].some(el => { const r = el.getBoundingClientRect(); return r.bottom > window.innerHeight - 150 && r.top < window.innerHeight - 40 })
+    const on = () => setShow(window.scrollY > 900 && !covered())
     on()
     window.addEventListener('scroll', on, { passive: true })
     return () => window.removeEventListener('scroll', on)

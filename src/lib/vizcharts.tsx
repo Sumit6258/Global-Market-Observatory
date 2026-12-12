@@ -176,15 +176,27 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
   const weeksT: number[] = []
   for (let t = t0; t <= t1; t += (tight ? 28 : 14) * 864e5) weeksT.push(t)
   // Filings on the same day for one company keep their exact date and are spread vertically instead.
-  const perDay = new Map<string, number>()
-  for (const e of events) perDay.set(`${e.ticker}|${e.filed}`, (perDay.get(`${e.ticker}|${e.filed}`) ?? 0) + 1)
-  const seen = new Map<string, number>()
-  const marks = events.flatMap(e => {
-    const row = rows.find(r => r.ticker === e.ticker)
-    if (!row) return []
-    const day = `${e.ticker}|${e.filed}`; const n = seen.get(day) ?? 0; seen.set(day, n + 1)
-    return [{ e, key: evKey(e), cx: X(Date.parse(`${e.filed}T12:00:00Z`)), cy: row.y + RH / 2 + (n - ((perDay.get(day) ?? 1) - 1) / 2) * 8, label: `${e.company} filed Form ${e.form} on ${full(e.filed)}` }]
+  // Markers of one company that would land within 8px of each other (the same day, or a few days apart on a phone) form a
+  // cluster and stack vertically within the row, each at its own date. Their tap targets split the row height (no overlap),
+  // so every filing can be selected with a pointer.
+  const placed = events.flatMap(e => { const row = rows.find(r => r.ticker === e.ticker); return row ? [{ e, row, cx: X(Date.parse(`${e.filed}T12:00:00Z`)) }] : [] })
+  const cluster = new Map<Filing, { n: number; size: number }>()
+  for (const r of rows) {
+    const inRow = placed.filter(p => p.row === r).sort((a, b) => a.cx - b.cx || a.e.accepted.localeCompare(b.e.accepted))
+    for (let i = 0; i < inRow.length;) {
+      let j = i + 1
+      while (j < inRow.length && inRow[j].cx - inRow[j - 1].cx < 8) j++
+      for (let k = i; k < j; k++) cluster.set(inRow[k].e, { n: k - i, size: j - i })
+      i = j
+    }
+  }
+  const marks = placed.map(({ e, row, cx }) => {
+    const { n, size } = cluster.get(e) ?? { n: 0, size: 1 }, gap = size > 1 ? Math.min(12, (RH - 4) / (size - 1)) : 0
+    return { e, key: evKey(e), cx, cy: row.y + RH / 2 + (n - (size - 1) / 2) * gap, ry: size > 1 ? gap / 2 : 11, label: `${e.company} filed Form ${e.form} on ${full(e.filed)}` }
   })
+  // Filings a day or two apart sit closer than a tap target is wide. Each target is narrowed to half the gap to its nearest
+  // neighbour in the same row and band, so targets never overlap and every marker stays selectable.
+  const rx = new Map(marks.map(m => [m.key, Math.max(3, Math.min(11, ...marks.filter(o => o !== m && o.e.ticker === m.e.ticker && Math.abs(o.cy - m.cy) < o.ry + m.ry).map(o => Math.abs(o.cx - m.cx) / 2)))]))
   const spots: Spot[] = marks.map(m => ({ id: m.key, x: m.cx, y: m.cy, row: m.e.ticker }))
   const first = [...marks].sort((a, b) => a.cy - b.cy || a.cx - b.cx)[0]?.key
   const tabId = marks.some(m => m.key === focusId) ? focusId : marks.some(m => m.key === selectedKey) ? selectedKey : first
@@ -202,14 +214,14 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
         {weeksT.map(t => <g key={t}><line x1={X(t)} x2={X(t)} y1={T - 6} y2={h - 6} className="grid" /><text x={X(t)} y={14} textAnchor="middle" className="ax">{dfmt(t, false)}</text></g>)}
         {rows.map((r, i) => r.head ? <text key={i} x={4} y={r.y + 15} className="lh">{r.head}</text> : <g key={i}><line x1={L} x2={w - R} y1={r.y + RH / 2} y2={r.y + RH / 2} className="row" /><text x={L - 8} y={r.y + RH / 2 + 4} textAnchor="end" className="tk">{r.ticker}</text></g>)}
         {marks.map(mk => {
-          const { e, cx, cy } = mk
+          const { e, cx, cy, ry } = mk
           const g = formGroup(e.form), amend = e.form.endsWith('/A'), on = mk.key === selectedKey
           const cls = `mk ${g === '8-K' ? 'k8' : g === '10-Q' ? 'kq' : 'kk'}${amend ? ' am' : ''}${visible(e) ? '' : ' dim'}${on ? ' sel' : ''}`
           return (
             <g key={mk.key} data-id={mk.key} className={cls} role="button" tabIndex={mk.key === tabId ? 0 : -1} aria-label={mk.label} aria-pressed={on}
               onClick={() => { setFocusId(mk.key); onSelect(e) }} onFocus={() => { setFocusId(mk.key); setInfo(mk.label) }} onBlur={() => setInfo('')} onKeyDown={ev => kb(ev, mk)}>
               <title>{mk.label}</title>
-              <circle cx={cx} cy={cy} r="11" className="hit" />
+              <ellipse cx={cx} cy={cy} rx={rx.get(mk.key) ?? 11} ry={ry} className="hit" />
               {g === '8-K' ? <circle cx={cx} cy={cy} r="4.6" className="shape" /> : g === '10-Q' ? <rect x={cx - 4.4} y={cy - 4.4} width="8.8" height="8.8" className="shape" /> : <path d={`M${cx},${cy - 7}L${cx + 7},${cy}L${cx},${cy + 7}L${cx - 7},${cy}Z`} className="shape" />}
               {on && <circle cx={cx} cy={cy} r="10" className="ring" />}
             </g>
@@ -367,7 +379,7 @@ export function CategoryBars({ rows, total, active, onPick }: { rows: { name: st
 }
 
 // Where operating cash went, per fiscal year: operating cash flow and capital expenditure as paired bars, and free cash flow
-// (their difference, calculated) as a marker. Values come straight from the annual 10-K observations; a missing value is a gap.
+// (their difference, calculated) as a marker. Values come straight from the annual report (10-K or 20-F) observations; a missing value is a gap.
 export interface CashYear { fye: string; ocf: number | null; capex: number | null; fcf: number | null }
 export function CashFlowChart({ years, fmt, active, company }: { years: CashYear[]; fmt: (v: number) => string; active?: string | null; company: string }) {
   const [ref, w] = useWidth()

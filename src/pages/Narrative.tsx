@@ -102,7 +102,7 @@ export default function Narrative() {
           <ActivityBars events={base} from={data.since} to={to} picked={week} onPick={w => setWeek(w ?? '')} />
           <p className="note">{week ? <>Showing the week starting {week}. <button className="lnk" onClick={() => setWeek('')}>Show all weeks</button></> : 'Select a week to list only its filings.'}</p>
           <h2>What they disclosed</h2>
-          <p className="note">Filings by category over the same period and filters, using only the item numbers each 8-K reports. 10-K and 10-Q are periodic reports. A filing that reports items from two categories counts in both. Select a category to list only its filings.</p>
+          <p className="note">Filings by category over the same period and filters, using only the item numbers each 8-K reports. 10-K, 20-F and 10-Q are periodic reports; a 6-K has no item numbers, so it has a category of its own. A filing that reports items from two categories counts in both. Select a category to list only its filings.</p>
           <CategoryBars rows={categoryCounts(forCats, categoriesOf, CATEGORY_NAMES)} total={forCats.length} active={cat} onPick={setCat} />
 
           {(

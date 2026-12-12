@@ -482,6 +482,15 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
     expect(/bonus issues change the share basis/.test(await page.locator('#statements').innerText()), 'EPS note')
     expect(!(await page.locator('main').innerText()).includes('$'), 'a dollar sign on a rupee page')
   })
+  await india('p14: a 20-F filer page never calls its annual report a 10-K', async () => {
+    for (const t of ['INFY', 'WIT']) {
+      await go(page, `/company/${t}`)
+      await page.getByText('Company profile and identifiers').click()
+      const text = await page.locator('main').innerText()
+      expect(!/10-K/.test(text.replace(/10-K or 20-F/g, '')), `${t}: ${(/.{40}10-K.{20}/.exec(text.replace(/10-K or 20-F/g, '')) ?? [''])[0]}`)
+      expect(/20-F filed/.test(text), `${t}: no 20-F label`)
+    }
+  })
   await india('p14: the directory ranks dollar revenue only, and explains where Wipro goes', async () => {
     await go(page, '/companies?sort=revenue&dir=desc')
     const rows = await page.$$eval('table.dir tbody tr', trs => trs.map(t => t.querySelector('th a')?.textContent))
@@ -526,6 +535,19 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
     expect(dates.every(d => d >= m[1] && d <= m[2]), `outside: ${dates.filter(d => d < m[1]).join(',')}`)
     await page.getByRole('button', { name: 'All 120 days' }).click(); await page.waitForTimeout(250)
     expect(!page.url().includes('days='), 'period not cleared')
+  })
+  await check('p14: every filing timeline marker can be reached with a pointer, same-day filings included', async () => {
+    const blocked = []
+    for (const [w, r] of [[1440, '/narrative'], [390, '/narrative'], [1440, '/company/NVDA']]) {
+      await page.setViewportSize({ width: w, height: 900 }); await go(page, r)
+      blocked.push(...await page.$$eval('svg[aria-label^="Filing timeline"] g[role=button]', gs => gs.map(g => {
+        const s = g.querySelector('.shape'); const b = s.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2
+        g.scrollIntoView({ block: 'center' }); const b2 = s.getBoundingClientRect()
+        return g.contains(document.elementFromPoint(b2.left + b2.width / 2, b2.top + b2.height / 2)) ? null : `${g.getAttribute('aria-label')} at ${Math.round(x)},${Math.round(y)}`
+      }).filter(Boolean)).then(v => v.map(x => `${w}px ${r}: ${x}`)))
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect(!blocked.length, blocked.slice(0, 3).join(' | '))
   })
   await check('p14: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
   await ctx.close()

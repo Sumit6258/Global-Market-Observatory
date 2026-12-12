@@ -47,7 +47,7 @@ export function Activity() {
   return (
     <>
       <ActivityBars events={data.events} from={data.since} to={to} />
-      <p className="note">{data.events.length} filings by the 21 companies we cover since {data.since}. <Link to="/narrative">Open the timeline</Link></p>
+      <p className="note">{data.events.length} filings by the companies we cover since {data.since}. <Link to="/narrative">Open the timeline</Link></p>
     </>
   )
 }

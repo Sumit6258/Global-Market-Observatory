@@ -32,7 +32,7 @@ export function RevenueStrip({ c, big = false }: { c: FundCo; big?: boolean }) {
 
 export interface WatchData { fund?: FundFile; filings?: FilingsFile; profiles?: CompaniesFile }
 
-// One line per pinned company: what it reported in its latest 10-K and what it filed last. No prices.
+// One line per pinned company: what it reported in its latest annual report and what it filed last. No prices.
 export function WatchRows({ tickers, data, limit }: { tickers: string[]; data: WatchData; limit?: number }) {
   const shown = limit ? tickers.slice(0, limit) : tickers
   return (
@@ -130,7 +130,7 @@ export default function Watchlist() {
       {loading ? <Loading h={260} label="Loading My companies" /> : !covered.length ? <Failed what="Company data" error={error} onRetry={reload} /> : list.length ? (
         <>
           <div className="toolbar">
-            <span className="note" role="status">{list.length} pinned. Figures are from each company’s latest 10-K; no prices, because no licensed price source is connected.</span>
+            <span className="note" role="status">{list.length} pinned. Figures are from each company’s latest annual report (10-K or 20-F); no prices, because no licensed price source is connected.</span>
             {cmp.length > 0 && <Link className="tool" to={`/compare?c=${cmp.join(',')}`}>{cmp.length === 1 ? 'Open in Compare' : `Compare ${list.length > 4 ? 'the first four' : 'them'}`}</Link>}
             <Link className="tool" to="/narrative?co=mine">Their filings in the Narrative</Link>
             <CopyLink label="Copy a link to share this list" url={absolute(sharePath(list))} />

@@ -93,7 +93,7 @@ function MyCompanies() {
     <section aria-labelledby="my-h">
       <h2 id="my-h">My companies</h2>
       {covered.length ? <WatchRows tickers={list} data={data} limit={PULSE_ROWS} /> : <p className="mute">Loading your companies.</p>}
-      <p className="note">{list.length > PULSE_ROWS ? `Showing ${PULSE_ROWS} of ${list.length}. ` : ''}Annual 10-K figures and SEC filings, not prices. Saved in this browser only. <Link to="/watchlist">Open My companies</Link> <Link to="/narrative?co=mine">Their filings</Link></p>
+      <p className="note">{list.length > PULSE_ROWS ? `Showing ${PULSE_ROWS} of ${list.length}. ` : ''}Annual report figures (10-K or 20-F) and SEC filings, not prices. Saved in this browser only. <Link to="/watchlist">Open My companies</Link> <Link to="/narrative?co=mine">Their filings</Link></p>
     </section>
   )
 }

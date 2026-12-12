@@ -20,7 +20,7 @@ export default function Fundamentals({ hl = null, onHl }: { hl?: string | null; 
       <p className="lede">Annual figures from each company’s latest 10-K, in US dollars. These are SEC filings, not a price feed. n/a means the filing does not report the item or it could not be calculated.</p>
       <div className="tbl" tabIndex={0} role="region" aria-label="US company fundamentals">
         <table>
-          <thead><tr><th>Company</th><th>Market</th><th>Fiscal year ended</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}<th>10-K filed</th></tr></thead>
+          <thead><tr><th>Company</th><th>Market</th><th>Fiscal year ended</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}<th>Annual report filed</th></tr></thead>
           <tbody>
             {data.companies.map(c => (
               <tr key={c.ticker} className={hl === c.ticker ? 'hl' : undefined} onMouseEnter={() => onHl?.(c.ticker)} onMouseLeave={() => onHl?.(null)} onFocus={() => onHl?.(c.ticker)} onBlur={() => onHl?.(null)}>

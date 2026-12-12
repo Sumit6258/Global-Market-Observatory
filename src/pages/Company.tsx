@@ -114,7 +114,7 @@ export default function Company() {
           </div>
           {yr && (
             <div className="evcard" role="region" aria-label="Selected fiscal year">
-              <b>Fiscal year ended {yr.fiscalYearEnd}</b> <span className="mute">10-K filed {yr.filed}, <a href={filingUrl(co.cik, yr.accession)}>original filing</a></span>
+              <b>Fiscal year ended {yr.fiscalYearEnd}</b> <span className="mute">{co.annualForm ?? '10-K'} filed {yr.filed}, <a href={filingUrl(co.cik, yr.accession)}>original filing</a></span>
               <dl className="yrfacts">{([['Revenue', 'revenue', 'usd'], ['Net income', 'netIncome', 'usd'], ['Operating margin', 'operatingMargin', 'pct'], ['Free cash flow', 'freeCashFlow', 'usd'], ['Revenue growth', 'revenueGrowth', 'pct']] as [string, string, string][]).map(([l, k, kd]) => <div key={k}><dt>{l}</dt><dd>{show(metricOf(yr, k), kd, cur)}</dd></div>)}</dl>
               <button className="lnk nopad" onClick={() => setYear(null)}>Clear selection</button>
             </div>
@@ -144,7 +144,7 @@ export default function Company() {
             <div className="tbl stmt" tabIndex={0} role="region" aria-label="Financial statements">
               <table>
                 <caption>{name}, {tab.toLowerCase()}, annual</caption>
-                <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd} className={y.fiscalYearEnd === year ? 'cur' : undefined} aria-current={y.fiscalYearEnd === year ? 'true' : undefined}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>10-K filed {y.filed}</a></th>)}</tr></thead>
+                <thead><tr><th>Item</th>{ys.map(y => <th key={y.fiscalYearEnd} className={y.fiscalYearEnd === year ? 'cur' : undefined} aria-current={y.fiscalYearEnd === year ? 'true' : undefined}>FY ended {y.fiscalYearEnd}<br /><a href={filingUrl(co.cik, y.accession)}>{co?.annualForm ?? '10-K'} filed {y.filed}</a></th>)}</tr></thead>
                 <tbody>{rows.map(r => <tr key={r.key}><th scope="row">{r.label}{r.note ? <span className="mute"> (calculated)</span> : ''}</th>{r.cells.map((v, i) => <td key={i} className={ys[i].fiscalYearEnd === year ? 'cur' : undefined}>{show(v, r.kind, cur)}</td>)}</tr>)}</tbody>
               </table>
             </div>
@@ -182,7 +182,7 @@ export default function Company() {
         <dl className="facts">
           {([
             ['Financial data provider', <>SEC EDGAR: XBRL company facts and submissions. <Link to="/methodology/sources/sec-edgar">Source entry</Link></>],
-            ['Latest reported fiscal year', co ? <>FY ended {ys[0].fiscalYearEnd}, 10-K filed {ys[0].filed}, <a href={filingUrl(co.cik, ys[0].accession)}>original filing</a></> : 'Not available yet'],
+            ['Latest reported fiscal year', co ? <>FY ended {ys[0].fiscalYearEnd}, {co.annualForm ?? '10-K'} filed {ys[0].filed}, <a href={filingUrl(co.cik, ys[0].accession)}>original filing</a></> : 'Not available yet'],
             ['Last successful retrieval', `Statements ${ago(fund.data?.retrievedAt)}, profile ${ago(prof.data?.retrievedAt)}, filings ${ago(fil.data?.retrievedAt)}`],
             ['Data status', ds ? <><Tag s={effStatus(ds)} /> {ds.error ? `The latest refresh failed (${ds.error}); this is the last good data.` : ''} <Link to="/methodology/freshness/ledger">Freshness ledger</Link></> : 'Status not available yet'],
           ] as [string, ReactNode][]).map(([k, v]) => <div className="fact" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

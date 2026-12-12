@@ -51,8 +51,10 @@ describe('filing charts', () => {
     const html = renderToStaticMarkup(<FilingTimeline events={events} visible={() => true} onSelect={() => {}} group="company" from="2026-11-01" to="2026-11-12" />)
     expect(count(html, /class="mk /g)).toBe(4)
     expect(count(html, /class="mk [^"]*\bam\b/g)).toBe(1)
-    const cx = [...html.matchAll(/aria-label="AAA filed Form [^"]+"[^>]*>.*?<circle cx="([\d.]+)"/g)].map(m => m[1])
-    expect(new Set(cx).size).toBe(1)
+    const hits = [...html.matchAll(/aria-label="AAA filed Form [^"]+"[^>]*>.*?<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+    expect(hits).toHaveLength(2)
+    expect(new Set(hits.map(h => h[0])).size).toBe(1) // both stay on their filing date
+    expect(Math.abs(hits[0][1] - hits[1][1])).toBeGreaterThanOrEqual(hits[0][3] + hits[1][3]) // their tap targets do not overlap
   })
   it('the layer grouping never drops a company the registry cannot place', () => {
     const html = renderToStaticMarkup(<FilingTimeline events={events} visible={() => true} onSelect={() => {}} group="layer" from="2026-11-01" to="2026-11-12" />)

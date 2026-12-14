@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useNavigate } from 'react-router-dom'
 import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
 import type { Filing, FundCo } from '../data'
-import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot, GROUP_NAME } from './viz'
+import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot, GROUP_NAME, type LayerRow } from './viz'
 import { downloadText, toCsv } from './csv'
 import { CopyLink } from './page'
 import { useQueryParam } from './urlstate'
@@ -417,6 +417,86 @@ export function CashFlowChart({ years, fmt, active, company }: { years: CashYear
         <caption>{company} cash flow by fiscal year</caption>
         <thead><tr><th scope="col">Fiscal year ended</th><th scope="col">Operating cash flow</th><th scope="col">Capital expenditure</th><th scope="col">Free cash flow</th></tr></thead>
         <tbody>{years.map(yr => <tr key={yr.fye}><th scope="row">{yr.fye}</th><td>{yr.ocf === null ? 'not reported' : fmt(yr.ocf)}</td><td>{yr.capex === null ? 'not reported' : fmt(yr.capex)}</td><td>{yr.fcf === null ? 'not available' : fmt(yr.fcf)}</td></tr>)}</tbody>
+      </table></div>
+    </div>
+  )
+}
+
+// Fundamentals by layer: one strip per technology layer, one dot per covered company with a core role there, the median as a tick
+// where a layer has enough companies. Dots close together are stacked so each stays selectable.
+export function LayerStrips({ rows, label, fmt, axis, onOpen }: { rows: LayerRow[]; label: string; fmt: (v: number) => string; axis: (v: number) => string; onOpen: (ticker: string) => void }) {
+  const [ref, w] = useWidth()
+  const narrow = w < 640
+  // Phones: a layer name too long for the width wraps onto a second line; every row gets the height of the longest name.
+  const wrap = (t: string) => { const max = Math.max(18, Math.floor(w / 7.8)), out: string[] = []; for (const word of t.split(' ')) { const last = out[out.length - 1]; if (last && (last + ' ' + word).length <= max) out[out.length - 1] = last + ' ' + word; else out.push(word) } return out }
+  const names = rows.map(r => (narrow ? wrap(`${r.n}. ${r.name}`) : [`${r.n}. ${r.name}`]))
+  const lines = Math.max(1, ...names.map(n => n.length))
+  const L = narrow ? 10 : 250, R = narrow ? 10 : 84, T = 30, LAB = narrow ? 22 + lines * 16 : 0, RH = narrow ? LAB + 46 : 46
+  const vals = rows.flatMap(r => r.points.map(p => p.v))
+  const { ticks, lo, hi } = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), narrow ? 4 : 6)
+  const X = (v: number) => L + ((v - lo) / (hi - lo || 1)) * (w - L - R)
+  const H = T + rows.length * RH + 8
+  const dots = rows.flatMap((r, i) => {
+    const base = T + i * RH + LAB + (RH - LAB) / 2
+    const placed = r.points.map(p => ({ ...p, row: r.n, cx: X(p.v) }))
+    const out: (typeof placed[number] & { cy: number; id: string })[] = []
+    for (let a = 0; a < placed.length;) {
+      let b = a + 1
+      while (b < placed.length && placed[b].cx - placed[b - 1].cx < 11) b++
+      const n = b - a, gap = Math.min(11, (RH - LAB - 10) / Math.max(1, n - 1))
+      for (let k = a; k < b; k++) out.push({ ...placed[k], cy: base + (k - a - (n - 1) / 2) * (n > 1 ? gap : 0), id: `${r.n}:${placed[k].ticker}` })
+      a = b
+    }
+    return out
+  })
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [hv, setHv] = useState<string | null>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const spots: Spot[] = dots.map(d => ({ id: d.id, x: d.cx, y: d.cy, row: String(d.row) }))
+  const tabId = dots.some(d => d.id === focusId) ? focusId : dots[0]?.id
+  const go = (id: string) => { setFocusId(id); svgRef.current?.querySelector<SVGGElement>(`[data-id="${CSS.escape(id)}"]`)?.focus() }
+  const kb = (e: React.KeyboardEvent, d: (typeof dots)[number]) => {
+    if (e.key in ARROWS) { e.preventDefault(); const n = nextInDirection(spots, d.id, ARROWS[e.key], true); if (n) go(n) }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(d.ticker) }
+  }
+  const shown = dots.find(d => d.id === (hv ?? focusId))
+  return (
+    <div ref={ref} className="lstrips" data-avoid-float="">
+      <svg ref={svgRef} width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="group" aria-label={`${label} by technology layer, one dot per covered company with a core role in the layer. Use the arrow keys to move between companies and Enter to open one. The same figures are in the table that follows.`}>
+        {ticks.map(t => <g key={t}>{narrow ? rows.map((r, i) => <line key={r.n} x1={X(t)} x2={X(t)} y1={T + i * RH + LAB + 2} y2={T + (i + 1) * RH - 4} className={t === 0 ? 'zero' : 'grid'} />) : <line x1={X(t)} x2={X(t)} y1={T - 8} y2={H - 6} className={t === 0 ? 'zero' : 'grid'} />}<text x={Math.min(Math.max(X(t), L + 16), w - R - 16)} y={T - 14} textAnchor="middle" className="ax">{axis(t)}</text></g>)}
+        {rows.map((r, i) => {
+          const y0 = T + i * RH
+          return (
+            <g key={r.n} className="ls-row">
+              <line x1={narrow ? L : 0} x2={w} y1={y0 + RH} y2={y0 + RH} className="ls-sep" />
+              <text x={0} y={narrow ? y0 + 16 : y0 + RH / 2 + 4} className="ls-name">{names[i].map((t, k) => <tspan key={k} x={0} dy={k ? 16 : 0}>{t}</tspan>)}</text>
+              {narrow && <text x={0} y={y0 + 17 + names[i].length * 16} className="ls-sub">{r.points.length ? `${r.points.length} ${r.points.length === 1 ? 'company' : 'companies'}, ${r.median !== null ? `median ${fmt(r.median)}` : 'too few for a median'}` : 'No covered company'}</text>}
+              {!narrow && <text x={0} y={y0 + RH / 2 + 19} className="ls-sub">{r.points.length ? `${r.points.length} ${r.points.length === 1 ? 'company' : 'companies'}` : 'No covered company'}</text>}
+              {r.median !== null && <g className="ls-med"><line x1={X(r.median)} x2={X(r.median)} y1={y0 + LAB + 6} y2={y0 + RH - 6} />{!narrow && <><text x={w - R + 8} y={y0 + RH / 2 + 4}>{fmt(r.median)}</text><text x={w - R + 8} y={y0 + RH / 2 + 18} className="ls-sub">median</text></>}</g>}
+              {r.median === null && r.points.length > 0 && !narrow && <text x={w - R + 8} y={y0 + RH / 2 + 4} className="ls-sub">too few for</text>}
+              {r.median === null && r.points.length > 0 && !narrow && <text x={w - R + 8} y={y0 + RH / 2 + 18} className="ls-sub">a median</text>}
+            </g>
+          )
+        })}
+        {dots.map(d => (
+          <g key={d.id} data-id={d.id} className={`ls-dot${shown?.id === d.id ? ' on' : ''}`} role="link" tabIndex={d.id === tabId ? 0 : -1}
+            aria-label={`${d.company}, layer ${d.row}: ${label.toLowerCase()} ${fmt(d.v)}, fiscal year ended ${d.fy}. Open company research.`}
+            onClick={() => onOpen(d.ticker)} onKeyDown={e => kb(e, d)} onFocus={() => setFocusId(d.id)} onMouseEnter={() => setHv(d.id)} onMouseLeave={() => setHv(null)}>
+            <ellipse cx={d.cx} cy={d.cy} rx="8" ry="6" className="hit" />
+            <circle cx={d.cx} cy={d.cy} r="4.8" className="dt" />
+          </g>
+        ))}
+        {shown && (() => { const right = shown.cx > w - 200; return (
+          <g className="tip" transform={`translate(${right ? shown.cx - 186 : shown.cx + 10},${Math.max(4, shown.cy - 52)})`} aria-hidden="true">
+            <rect width="176" height="44" rx="3" />
+            <text x="8" y="17" className="tipt">{shown.company} ({shown.ticker})</text>
+            <text x="8" y="34" className="tipv">{fmt(shown.v)}, FY ended {shown.fy}</text>
+          </g>) })()}
+      </svg>
+      <div className="sr-only"><table>
+        <caption>{label} by technology layer</caption>
+        <thead><tr><th scope="col">Layer</th><th scope="col">Median</th><th scope="col">Companies</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.n}><th scope="row">{r.n}. {r.name}</th><td>{r.median === null ? (r.points.length ? 'too few companies for a median' : 'no covered company') : fmt(r.median)}</td><td>{r.points.map(p => `${p.company} ${fmt(p.v)}`).join('; ') || 'none'}</td></tr>)}</tbody>
       </table></div>
     </div>
   )

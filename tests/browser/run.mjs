@@ -14,7 +14,7 @@ const PORT = Number(process.env.PORT ?? 4319)
 const BASE = `http://localhost:${PORT}/#`
 const KEY = 'gmo:watchlist:v1'
 const WIDTHS = [320, 375, 390, 768, 1024, 1280, 1440]
-const ROUTES = ['/', '/technology', '/technology-ecosystem', '/narrative', '/companies', '/company/NVDA', '/compare', '/watchlist', '/methodology', '/methodology/sources/registry', '/no-such-page']
+const ROUTES = ['/', '/technology', '/technology?lm=revenueGrowth', '/technology-ecosystem', '/technology-ecosystem/sify', '/narrative', '/companies', '/company/NVDA', '/compare', '/watchlist', '/methodology', '/methodology/sources/registry', '/no-such-page']
 
 const results = []
 async function check(name, fn) {
@@ -493,12 +493,13 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
   })
   await india('p14: the directory ranks dollar revenue only, and explains where Wipro goes', async () => {
     await go(page, '/companies?sort=revenue&dir=desc')
+    const cur = Object.fromEntries(JSON.parse(readFileSync(`${root}dist/data/fundamentals.json`, 'utf8')).companies.map(c => [c.company, c.currency ?? 'USD']))
     const rows = await page.$$eval('table.dir tbody tr', trs => trs.map(t => t.querySelector('th a')?.textContent))
-    const usdRows = rows.length - 1
-    expect(rows.indexOf('Wipro') === usdRows, `Wipro at ${rows.indexOf('Wipro')} of ${rows.length}`)
+    const firstOther = rows.findIndex(n => cur[n] && cur[n] !== 'USD'), lastUsd = rows.map(n => cur[n]).lastIndexOf('USD')
+    expect(firstOther > lastUsd && rows.indexOf('Wipro') >= firstOther, `first non-dollar row ${firstOther}, last dollar row ${lastUsd}`)
     const bar = await page.locator('tr', { has: page.getByRole('link', { name: 'Wipro', exact: true }) }).locator('td.dnum').first().locator('.dbar i').count()
     expect(bar === 0, 'Wipro has a revenue bar')
-    expect(await page.getByText(/Wipro reports in Indian rupees/).isVisible(), 'no note')
+    expect(await page.getByText(/Wipro( and [A-Za-z ]+)? reports? in Indian rupees/).isVisible(), 'no note')
   })
   await india('p14: Compare never draws rupees and dollars on one axis, but compares ratios', async () => {
     await go(page, '/compare?c=MSFT,WIT&m=revenue')
@@ -510,13 +511,13 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
   await india('p14: the fundamentals map gives Wipro a fixed dashed bubble', async () => {
     await go(page, '/technology')
     expect(await page.locator('g.bub[data-t="WIT"] circle.nc').count() === 1, 'no dashed bubble')
-    expect(/Wipro reports in another currency/.test(await page.locator('#fundamentals-map').innerText()), 'no note')
+    expect(/Wipro( and [A-Za-z ]+)? reports? in another currency/.test(await page.locator('#fundamentals-map').innerText()), 'no note')
   })
   await india('p14: 6-K filings get their own category and the summary names both countries', async () => {
     await go(page, '/narrative')
     expect(await page.getByRole('button', { name: /^Foreign issuer reports \(6-K\)/ }).isVisible(), 'no 6-K category')
     await go(page, '/')
-    expect(/\(21 US, 2 Indian\)/.test(await page.locator('.hero .summary').innerText()), await page.locator('.hero .summary').innerText())
+    expect(/\(21 US, \d Indian\)/.test(await page.locator('.hero .summary').innerText()), await page.locator('.hero .summary').innerText())
   })
   await india('p14: the ecosystem links Infosys to its research page, and search finds Wipro', async () => {
     await go(page, '/technology-ecosystem/infosys')
@@ -550,6 +551,62 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
     expect(!blocked.length, blocked.slice(0, 3).join(' | '))
   })
   await check('p14: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
+  await ctx.close()
+}
+
+// ---------- Phase 15: Sify, fundamentals by layer ----------
+const hasSify = JSON.parse(readFileSync(`${root}dist/data/fundamentals.json`, 'utf8')).companies.some(c => c.ticker === 'SIFY')
+const sify = async (name, fn) => hasSify ? check(name, fn) : (results.push([true, `${name} (skipped: no Sify data yet, run Refresh data)`]), console.log(`skip ${name} (no Sify data yet: run the Refresh data workflow)`))
+{
+  const { ctx, page, errors } = await fresh()
+  await sify('p15: Sify reads in Indian rupees as a 20-F filer, with its newer annual report pointed out', async () => {
+    await go(page, '/company/SIFY')
+    expect((await page.locator('.ch-big').innerText()).startsWith('₹'), 'not in rupees')
+    expect(/20-F for the fiscal year ended 2026-03-31/.test(await page.locator('.note.newer').innerText()), 'no newer report notice')
+    expect(!(await page.locator('main').innerText()).includes('$'), 'a dollar sign on a rupee page')
+  })
+  await check('p15: every Sify role in the ecosystem is checked against its 20-F, with the source linked', async () => {
+    await go(page, '/technology-ecosystem/sify')
+    const panel = page.locator('main')
+    expect(await panel.getByText('Every role above is checked against a source.').isVisible(), 'not all roles checked')
+    expect(await panel.locator('a[href*="sify-20260331.htm"]').count() >= 6, 'source links missing')
+  })
+  await check('p15: fundamentals by layer draws seven layers, a median only from three companies, and switches measure', async () => {
+    await go(page, '/technology')
+    const names = await page.$$eval('.ls-name', ts => ts.map(t => t.textContent))
+    expect(names.length === 7, names.join(' | '))
+    const tbl = await page.$$eval('.lstrips table tbody tr', trs => trs.map(tr => [...tr.querySelectorAll('td')].map(td => td.textContent)))
+    for (const [med, cos] of tbl) { const n = cos === 'none' ? 0 : cos.split('; ').length; expect(n >= 3 ? /%$/.test(med) : !/%$/.test(med), `median shown for ${n} companies: ${med}`) }
+    expect(/no covered company/.test(tbl[6][0]), 'robotics should have no covered company')
+    await page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Revenue growth' }).click(); await page.waitForTimeout(250)
+    expect(page.url().includes('lm=revenueGrowth') && /Revenue growth by technology layer/.test(await page.locator('.lstrips svg').getAttribute('aria-label')), page.url())
+  })
+  await check('p15: a layer dot opens company research with the keyboard, and arrows move between dots', async () => {
+    await go(page, '/technology')
+    const first = page.locator('.ls-dot[tabindex="0"]')
+    await first.focus(); const a = await first.getAttribute('data-id')
+    await page.keyboard.press('ArrowRight'); const b = await page.evaluate(() => document.activeElement?.getAttribute('data-id'))
+    expect(b && b !== a && b.split(':')[0] === a.split(':')[0], `${a} -> ${b}`)
+    await page.keyboard.press('ArrowDown'); const c = await page.evaluate(() => document.activeElement?.getAttribute('data-id'))
+    expect(c && c.split(':')[0] !== b.split(':')[0], `${b} -> ${c}`)
+    await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+    expect(page.url().endsWith(`#/company/${c.split(':')[1]}`), page.url())
+  })
+  await check('p15: every layer dot can be reached with a pointer, desktop and phone', async () => {
+    const blocked = []
+    for (const w of [1440, 390, 320]) {
+      await page.setViewportSize({ width: w, height: 900 }); await go(page, '/technology')
+      blocked.push(...await page.$$eval('.ls-dot', gs => gs.map(g => { g.scrollIntoView({ block: 'center' }); const b = g.querySelector('.dt').getBoundingClientRect(); return g.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) ? null : g.getAttribute('data-id') }).filter(Boolean)).then(v => v.map(x => `${w}px ${x}`)))
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect(!blocked.length, blocked.slice(0, 4).join(' | '))
+  })
+  await check('p15: the layer CSV downloads', async () => {
+    await go(page, '/technology')
+    const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#layer-fundamentals').getByRole('button', { name: 'Download CSV' }).click()])
+    expect(d.suggestedFilename() === 'layer-fundamentals_operatingMargin.csv', d.suggestedFilename())
+  })
+  await check('p15: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
   await ctx.close()
 }
 

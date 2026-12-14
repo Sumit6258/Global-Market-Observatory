@@ -1,7 +1,7 @@
 import { K } from './sec-sources'
 
 // The single source of truth for the technology ecosystem. Nothing here is market data.
-// Every entity and relationship names a source, but no statement has yet been checked against its source.
+// Every entity and relationship names a source. Roles and relationships with a check were confirmed against the source it names, on its date.
 export const REVIEWED_ON = '2026-11-13'
 export const CHECKED_ON = '2026-11-22'
 
@@ -104,7 +104,7 @@ export const CATEGORIES: Category[] = [
 ]
 
 type M = [layer: number, cat: string, part: Part, uncertain?: true, check?: Check]
-const ck = (url: string, note: string): Check => ({ url, note, date: CHECKED_ON })
+const ck = (url: string, note: string, date = CHECKED_ON): Check => ({ url, note, date })
 // Pages read during the 2026-11-22 source check. Each claim was confirmed on the company's own page.
 const GAUDI = 'https://intel.com/content/www/us/en/products/details/processors/ai-accelerators/gaudi3.html'
 const PHI = 'https://azure.microsoft.com/en-us/blog/introducing-phi-3-redefining-whats-possible-with-slms/'
@@ -113,8 +113,11 @@ const GRANITE = 'https://ibm.com/think/news/granite-foundation-models'
 const MICRON_H200 = 'https://investors.micron.com/node/46656'
 const MICRON_AMD = 'https://micron.gcs-web.com/node/48946'
 const US = 'United States'
+// Sify's Form 20-F for the fiscal year ended 2026-03-31 (filed 2026-06-26), Item 4, read on 2026-12-14.
+const SIFY_20F = 'https://www.sec.gov/Archives/edgar/data/1094324/000155485526001437/sify-20260331.htm'
+const sify = (note: string) => ck(SIFY_20F, note, '2026-12-14')
 const E = (id: string, name: string, country: string, status: 'public' | 'private', desc: string, m: M[], sources: string[], ticker?: string): Entity => ({
-  id, name, country, status, desc, sources, ticker, research: ticker, lastReviewed: m.some(x => x[4]) ? CHECKED_ON : REVIEWED_ON,
+  id, name, country, status, desc, sources, ticker, research: ticker, lastReviewed: m.map(x => x[4]?.date).filter((d): d is string => !!d).sort().pop() ?? REVIEWED_ON,
   memberships: m.map(([layer, cat, part, uncertain, check]) => ({ layer, cat, part, ...(uncertain ? { uncertain } : {}), ...(check ? { check } : {}) })),
 })
 const pub = (id: string, name: string, country: string, desc: string, m: M[], url: string | string[], ticker?: string) => E(id, name, country, 'public', desc, m, Array.isArray(url) ? url : [url], ticker)
@@ -164,6 +167,14 @@ export const ENTITIES: Entity[] = [
   pub('infosys', 'Infosys', 'India', 'Provides consulting, outsourcing and digital services, including AI offerings.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.infosys.com/', 'INFY'),
   pub('hcltech', 'HCLTech', 'India', 'Provides IT and engineering services and sells software through HCLSoftware.', [[6, 'outsrc', 'core'], [6, 'eng', 'core'], [5, 'esw', 'adjacent']], 'https://www.hcltech.com/'),
   pub('wipro', 'Wipro', 'India', 'Provides consulting, IT outsourcing and digital transformation services.', [[6, 'consult', 'core'], [6, 'outsrc', 'core'], [6, 'dx', 'core']], 'https://www.wipro.com/', 'WIT'),
+  pub('sify', 'Sify Technologies', 'India', 'Runs data centres, an enterprise network and cloud and managed IT services in India.', [
+    [2, 'dc', 'core', undefined, sify('Operates 14 data centres in India with 192.36 MW built capacity and offers colocation (Item 4, Investment in Data Centers).')],
+    [2, 'net', 'core', undefined, sify('Runs a network reaching more than 1,700 cities and towns that connects 77 data centres across India, and a cable landing station (Item 4, Overview and Network Services).')],
+    [3, 'iaas', 'core', undefined, sify('Enterprise Cloud services: on-demand compute instances on a pay-per-use basis, offered as Compute-as-a-Service and Storage-as-a-Service (Item 4, Digital Services).')],
+    [3, 'ecloud', 'core', undefined, sify('Enterprise Cloud services take organisations from hosted to hybrid to public cloud (Item 4, Digital Services).')],
+    [6, 'outsrc', 'core', undefined, sify('Remote and Onsite Infrastructure Managed services run and support customers’ operating systems, applications and databases (Item 4, Cloud and Managed Services).')],
+    [6, 'cloudc', 'core', undefined, sify('Offers cloud advisory and migration services (Item 4, Enterprise Cloud services).')],
+  ], [SIFY_20F, 'https://www.sifytechnologies.com/'], 'SIFY'),
   pub('techm', 'Tech Mahindra', 'India', 'Provides IT services with a focus on telecom and enterprise clients.', [[6, 'consult', 'core'], [6, 'outsrc', 'core']], 'https://www.techmahindra.com/'),
   pub('ltimindtree', 'LTIMindtree', 'India', 'Provides IT consulting and digital transformation services.', [[6, 'consult', 'core'], [6, 'dx', 'core'], [6, 'outsrc', 'core']], 'https://www.ltimindtree.com/'),
   pub('persistent', 'Persistent Systems', 'India', 'Provides software product engineering and digital engineering services.', [[6, 'swdev', 'core'], [6, 'dx', 'core']], 'https://www.persistent.com/'),

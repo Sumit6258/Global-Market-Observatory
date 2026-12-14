@@ -67,7 +67,7 @@ test('each historical year keeps its own metrics', () => {
 // IFRS filers (Form 20-F), tested on real SEC company facts for Infosys and Wipro (a trimmed subset, values unchanged).
 import { readFileSync } from 'node:fs'
 import { IFRS, presentationCurrency } from './fundamentals.mjs'
-const real = JSON.parse(readFileSync(new URL('./fixtures/sec-ifrs-infy-wipro.json', import.meta.url), 'utf8'))
+const real = JSON.parse(readFileSync(new URL('./fixtures/sec-ifrs-india.json', import.meta.url), 'utf8'))
 
 test('Infosys: IFRS 20-F figures in US dollars, following its switch to the IFRS 15 revenue concept', () => {
   const x = extract(real.INFY, 6, IFRS)
@@ -117,4 +117,15 @@ test('validation requires a presentation currency', () => {
   const ok = { ticker: 'X', currency: 'USD', metrics: { revenue: 1, netIncome: 1 }, derived: {} }
   assert.doesNotThrow(() => validateFundamentals([ok]))
   assert.throws(() => validateFundamentals([{ ...ok, currency: undefined }]), /currency/)
+})
+test('Sify: presented in Indian rupees; capital expenditure matches the figure stated in the text of its 20-F', () => {
+  const x = extract(real.SIFY, 6, IFRS)
+  assert.equal(x.currency, 'INR')
+  assert.equal(x.fiscalYearEnd, '2025-03-31')
+  // The 20-F for fiscal 2026 (Item 4, Principal Capital Expenditures) states ₹11,094 million for fiscal 2025 and ₹11,121 million for fiscal 2024.
+  assert.equal(Math.round(x.metrics.capex / 1e6), 11094)
+  assert.equal(Math.round(x.history[1].metrics.capex / 1e6), 11121)
+  assert.ok(x.metrics.netIncome < 0, 'fiscal 2025 was a net loss')
+  // Net income growth is defined only when the prior year was positive; fiscal 2024 was a profit, so it follows the formula.
+  assert.ok(Math.abs(x.derived.netIncomeGrowth - (x.metrics.netIncome / x.history[1].metrics.netIncome - 1)) < 1e-9)
 })

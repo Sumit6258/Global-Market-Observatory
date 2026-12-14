@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { filingsOf, latestAnnual, profileOf } from './sec.mjs'
 
 // Real SEC submissions for Infosys and Wipro (trimmed, values unchanged), and a minimal US example.
-const real = JSON.parse(readFileSync(new URL('./fixtures/sec-submissions-infy-wipro.json', import.meta.url), 'utf8'))
+const real = JSON.parse(readFileSync(new URL('./fixtures/sec-submissions-india.json', import.meta.url), 'utf8'))
 
 test('a foreign issuer gets its country from the foreign address fields', () => {
   const p = profileOf(real.INFY, 'INFY', 'Infosys', 1067491)
@@ -34,4 +34,10 @@ test('the 120-day window drops older filings', () => {
   const all = filingsOf(real.INFY, 'INFY', 'Infosys', 1067491, '2025-01-01'), recent = filingsOf(real.INFY, 'INFY', 'Infosys', 1067491, '2026-08-09')
   assert.ok(recent.length < all.length && recent.every(e => e.filed >= '2026-08-09'))
   assert.ok(!recent.some(e => e.form.startsWith('F-6')), 'registration forms are not filings this site tracks')
+})
+test('Sify: an Indian Nasdaq-listed 20-F filer, whose newest annual report is the fiscal 2026 20-F', () => {
+  const p = profileOf(real.SIFY, 'SIFY', 'Sify Technologies', 1094324)
+  assert.equal(p.country, 'India')
+  assert.deepEqual(p.exchanges, ['Nasdaq'])
+  assert.deepEqual([p.latestAnnual.form, p.latestAnnual.period, p.latestAnnual.filed], ['20-F', '2026-03-31', '2026-06-26'])
 })

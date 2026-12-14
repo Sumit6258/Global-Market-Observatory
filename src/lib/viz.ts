@@ -155,3 +155,30 @@ export function periodStart(to: string, days: string): string | null {
   if (!to || !Number.isInteger(n) || n < 1) return null
   return new Date(Date.parse(`${to}T00:00:00Z`) - (n - 1) * 864e5).toISOString().slice(0, 10)
 }
+
+// Fundamentals by technology layer. A company counts in every layer where the registry gives it a core role, and only ratios are
+// used, so companies reporting in different currencies sit on one scale. The median is shown only with at least MIN_FOR_MEDIAN
+// companies; fewer are drawn as dots without a summary. Each company's latest fiscal year is used, and those years end on different dates.
+export const LAYER_MEASURES = [['operatingMargin', 'Operating margin'], ['revenueGrowth', 'Revenue growth'], ['netMargin', 'Net profit margin'], ['fcfMargin', 'Free cash flow margin']] as const
+export const MIN_FOR_MEDIAN = 3
+export interface LayerPoint { ticker: string; company: string; v: number; fy: string }
+export interface LayerRow { n: number; name: string; points: LayerPoint[]; missing: string[]; median: number | null }
+export function median(xs: number[]): number | null {
+  if (!xs.length) return null
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+}
+export function layerStrips(
+  layers: { n: number; name: string }[],
+  entities: { ticker?: string; memberships: { layer: number; part: string }[] }[],
+  companies: { ticker: string; company: string; fiscalYearEnd: string; derived: Record<string, number | null> }[],
+  key: string,
+): LayerRow[] {
+  return layers.map(l => {
+    const tickers = [...new Set(entities.filter(e => e.ticker && e.memberships.some(m => m.layer === l.n && m.part === 'core')).map(e => e.ticker as string))]
+    const cos = tickers.map(t => companies.find(c => c.ticker === t)).filter((c): c is (typeof companies)[number] => !!c)
+    const points = cos.filter(c => c.derived[key] != null && Number.isFinite(c.derived[key])).map(c => ({ ticker: c.ticker, company: c.company, v: c.derived[key] as number, fy: c.fiscalYearEnd })).sort((a, b) => a.v - b.v)
+    const missing = cos.filter(c => c.derived[key] == null).map(c => c.company)
+    return { n: l.n, name: l.name, points, missing, median: points.length >= MIN_FOR_MEDIAN ? median(points.map(p => p.v)) : null }
+  })
+}

@@ -56,7 +56,7 @@ await run('fx-usd-inr', 'USD/INR exchange rate', 'frankfurter', 'END-OF-DAY', as
 const US = [['MSFT', 'Microsoft'], ['NVDA', 'NVIDIA'], ['GOOGL', 'Alphabet'], ['AMZN', 'Amazon'], ['META', 'Meta'], ['AAPL', 'Apple'], ['ORCL', 'Oracle'], ['ADBE', 'Adobe'], ['CRM', 'Salesforce'], ['NOW', 'ServiceNow'], ['PLTR', 'Palantir'], ['SNOW', 'Snowflake'], ['DDOG', 'Datadog'], ['NET', 'Cloudflare'], ['CRWD', 'CrowdStrike'], ['MDB', 'MongoDB'], ['AVGO', 'Broadcom'], ['AMD', 'AMD'], ['INTC', 'Intel'], ['IBM', 'IBM'], ['CSCO', 'Cisco']]
 // Indian technology companies that file with the SEC as foreign private issuers: annual reports on Form 20-F in IFRS, current reports
 // on Form 6-K. The third value is the presentation currency their 20-F uses; a refresh that detects another currency drops the company.
-const INDIA = [['INFY', 'Infosys', 'USD'], ['WIT', 'Wipro', 'INR']]
+const INDIA = [['INFY', 'Infosys', 'USD'], ['WIT', 'Wipro', 'INR'], ['SIFY', 'Sify Technologies', 'INR']]
 const COVERED = [...US.map(([ticker, company]) => ({ ticker, company, profile: US_GAAP, currency: 'USD' })), ...INDIA.map(([ticker, company, currency]) => ({ ticker, company, profile: IFRS, currency }))]
 await run('sec-filings', 'Company filings with the SEC (8-K, 10-Q, 10-K, 6-K, 20-F)', 'sec-edgar', 'HISTORICAL', async () => {
   if (!CONTACT) throw new Error('the SEC_CONTACT_EMAIL repository variable is not set')

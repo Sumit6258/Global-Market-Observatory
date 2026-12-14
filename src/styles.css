@@ -373,3 +373,11 @@ details.profile{margin:8px 0 0}details.profile>summary{cursor:pointer;font-weigh
 /* A company reporting in another currency: fixed size, dashed, because its revenue is not on the US dollar scale. */
 .bub .b.nc{fill:var(--paper);fill-opacity:1;stroke:var(--cobalt);stroke-width:1.5;stroke-dasharray:3 2}.bub.on .b.nc,.bub:focus .b.nc{fill:var(--surface)}
 .note.newer{border-left:3px solid var(--c3);padding-left:10px}
+
+/* Fundamentals by layer */
+.lstrips{margin:8px 0 6px}.lstrips svg{display:block;width:100%;height:auto;overflow:visible}
+.lstrips .grid{stroke:var(--line)}.lstrips .zero{stroke:var(--ink);stroke-width:1}
+.ls-sep{stroke:var(--line)}.ls-name{font-size:14px;font-weight:600;fill:var(--ink)}.ls-sub{font-size:12px;fill:var(--mute)}
+.ls-med line{stroke:var(--c3);stroke-width:3}.ls-med text{font-size:14px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}
+.ls-dot{cursor:pointer}.ls-dot .hit{fill:transparent}.ls-dot .dt{fill:var(--cobalt);fill-opacity:.85;stroke:var(--paper);stroke-width:1.2}
+.ls-dot.on .dt,.ls-dot:focus .dt{fill:var(--ink);fill-opacity:1}.ls-dot:focus{outline:none}.ls-dot:focus-visible .hit{stroke:var(--cobalt);stroke-width:2}

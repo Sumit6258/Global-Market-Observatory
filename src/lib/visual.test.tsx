@@ -112,3 +112,35 @@ describe('Narrative periods', () => {
     expect(periodStart('', '7')).toBeNull()
   })
 })
+
+import { layerStrips, median as med } from './viz'
+describe('fundamentals by layer', () => {
+  const layers = [{ n: 1, name: 'Chips' }, { n: 2, name: 'Infra' }, { n: 7, name: 'Robots' }]
+  const entities = [
+    { ticker: 'A', memberships: [{ layer: 1, part: 'core' }, { layer: 2, part: 'core' }] },
+    { ticker: 'B', memberships: [{ layer: 1, part: 'core' }] },
+    { ticker: 'C', memberships: [{ layer: 1, part: 'core' }, { layer: 2, part: 'enabling' }] },
+    { ticker: 'D', memberships: [{ layer: 1, part: 'adjacent' }] },
+    { memberships: [{ layer: 1, part: 'core' }] }, // private, no ticker
+    { ticker: 'E', memberships: [{ layer: 1, part: 'core' }] },
+  ]
+  const co = (ticker: string, v: number | null) => ({ ticker, company: ticker, fiscalYearEnd: '2025-12-31', derived: { operatingMargin: v } })
+  const companies = [co('A', 0.3), co('B', 0.1), co('C', -0.05), co('D', 0.9), co('E', null)]
+  const rows = layerStrips(layers, entities, companies, 'operatingMargin')
+  it('counts only core roles of covered companies, in every layer where they hold one', () => {
+    expect(rows[0].points.map(p => p.ticker)).toEqual(['C', 'B', 'A'])
+    expect(rows[1].points.map(p => p.ticker)).toEqual(['A'])
+  })
+  it('lists covered companies without the figure instead of dropping them silently', () => {
+    expect(rows[0].missing).toEqual(['E'])
+  })
+  it('gives a median only from three companies up, and nothing for an empty layer', () => {
+    expect(rows[0].median).toBe(0.1)
+    expect(rows[1].median).toBeNull()
+    expect(rows[2]).toMatchObject({ points: [], median: null })
+  })
+  it('takes the middle of an even count as the mean of the two middle values', () => {
+    expect(med([4, 1, 3, 2])).toBe(2.5)
+    expect(med([])).toBeNull()
+  })
+})

@@ -46,7 +46,7 @@ describe('validation catches problems', () => {
     expect(p).toContain('unknown entity'); expect(p).toContain('points to itself'); expect(p).toContain('duplicate relation')
   })
   it('a check needs an https URL listed in sources, a note and a date', () => {
-    const r = copy(); const m = r.entities.find(e => e.id === 'intel')!.memberships.find(x => x.check)!
+    const r = copy(); const m = r.entities.find(e => e.id === 'intel')!.memberships.find(x => x.cat === 'accel' && x.check)!
     m.check!.note = ' '; expect(validate(r).join()).toContain('the check on accel needs')
     const q = copy(); const rel = q.relations.find(x => x.check)!; rel.check!.url = 'http://example.com'; expect(validate(q).join()).toContain('the check needs an https URL')
   })

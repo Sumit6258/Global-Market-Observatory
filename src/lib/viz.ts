@@ -149,7 +149,8 @@ export function categoryCounts<T>(events: T[], categoriesOf: (e: T) => string[],
 }
 
 // Narrative periods end on the latest date in the data, not on the visitor's clock, because filings arrive with each refresh.
-export const PERIODS = [['1', 'Latest day'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['', 'All 120 days']] as const
+export const PERIODS = [['1', 'Latest day'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['', 'All filings']] as const
+export const isDay = (s: string | null | undefined): s is string => !!s && /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
 export function periodStart(to: string, days: string): string | null {
   const n = Number(days)
   if (!to || !Number.isInteger(n) || n < 1) return null
@@ -182,3 +183,49 @@ export function layerStrips(
     return { n: l.n, name: l.name, points, missing, median: points.length >= MIN_FOR_MEDIAN ? median(points.map(p => p.v)) : null }
   })
 }
+
+// What changed between the two latest fiscal years on file. Only consecutive years (11 to 13 months apart) are compared, a
+// percentage change is never taken from a zero or negative base, margins change in percentage points, and nothing is filled in.
+export type ChangeKind = 'pct' | 'pp' | 'x'
+export interface YearChangeRow { key: string; label: string; kind: 'money' | 'pct' | 'ratio'; prev: number; cur: number; change: number | null; changeKind: ChangeKind | null; flip: 'to-loss' | 'to-profit' | null }
+export const CHANGE_ITEMS: [string, string, 'money' | 'pct' | 'ratio'][] = [
+  ['revenue', 'Revenue', 'money'], ['operatingMargin', 'Operating margin', 'pct'], ['netIncome', 'Net income', 'money'],
+  ['operatingCashFlow', 'Operating cash flow', 'money'], ['capex', 'Capital expenditure', 'money'], ['freeCashFlow', 'Free cash flow', 'money'],
+  ['netMargin', 'Net profit margin', 'pct'], ['debtToEquity', 'Debt-to-equity', 'ratio'], ['cash', 'Cash and equivalents', 'money'],
+]
+export function consecutive(prevEnd: string, curEnd: string) {
+  const d = (Date.parse(`${curEnd}T00:00:00Z`) - Date.parse(`${prevEnd}T00:00:00Z`)) / 864e5
+  return d >= 330 && d <= 400
+}
+export function changesOf(ys: FundYear[]): { cur: FundYear; prev: FundYear; rows: YearChangeRow[] } | null {
+  const [cur, prev] = ys
+  if (!cur || !prev || !consecutive(prev.fiscalYearEnd, cur.fiscalYearEnd)) return null
+  const rows: YearChangeRow[] = []
+  for (const [key, label, kind] of CHANGE_ITEMS) {
+    const a = metricOf(prev, key), b = metricOf(cur, key)
+    if (a === null || b === null) continue
+    let change: number | null = null, changeKind: ChangeKind | null = null
+    if (kind === 'pct') { change = b - a; changeKind = 'pp' }
+    else if (kind === 'ratio') { change = b - a; changeKind = 'x' }
+    else if (a > 0) { change = b / a - 1; changeKind = 'pct' }
+    const flip = key === 'netIncome' ? (a >= 0 && b < 0 ? 'to-loss' : a < 0 && b >= 0 ? 'to-profit' : null) : null
+    rows.push({ key, label, kind, prev: a, cur: b, change, changeKind, flip })
+  }
+  return rows.length ? { cur, prev, rows } : null
+}
+
+// Currency movements. Rates are units of a currency per US dollar, so a currency's own change against the dollar is the
+// inverse: start rate ÷ latest rate − 1. Positive means the currency strengthened. The start is the last observation on
+// or before the period's target date, the same rule as the USD/INR panel; no value is interpolated.
+export const FX_PERIODS = ['1 Month', '3 Months', '6 Months', 'YTD', '1 Year'] as const
+export function periodStartIndex(dates: string[], p: string): number | null {
+  const last = dates.length - 1
+  if (last < 1) return null
+  const end = new Date(`${dates[last]}T00:00:00Z`)
+  const back = (months: number) => { const t = new Date(end); t.setUTCMonth(t.getUTCMonth() - months); return t.toISOString().slice(0, 10) }
+  const target = ({ '1 Month': back(1), '3 Months': back(3), '6 Months': back(6), '1 Year': back(12), YTD: `${end.getUTCFullYear() - 1}-12-31` } as Record<string, string>)[p]
+  if (!target || dates[0] > target) return null
+  for (let i = last; i >= 0; i--) if (dates[i] <= target) return i
+  return null
+}
+export const currencyChange = (startRate: number, latestRate: number) => startRate / latestRate - 1

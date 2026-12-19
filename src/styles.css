@@ -381,3 +381,27 @@ details.profile{margin:8px 0 0}details.profile>summary{cursor:pointer;font-weigh
 .ls-med line{stroke:var(--c3);stroke-width:3}.ls-med text{font-size:14px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}
 .ls-dot{cursor:pointer}.ls-dot .hit{fill:transparent}.ls-dot .dt{fill:var(--cobalt);fill-opacity:.85;stroke:var(--paper);stroke-width:1.2}
 .ls-dot.on .dt,.ls-dot:focus .dt{fill:var(--ink);fill-opacity:1}.ls-dot:focus{outline:none}.ls-dot:focus-visible .hit{stroke:var(--cobalt);stroke-width:2}
+/* Honest unavailable state: a dashed outline, never an empty chart frame */
+.unavail{border:1px dashed var(--line);padding:14px 16px;font-size:14px;max-width:72ch}.unavail b{margin-right:4px}
+.filters.range{margin-top:10px;display:flex;flex-wrap:wrap;gap:12px}.filters.range label{flex:0 1 190px}.filters.range input{width:100%;min-height:36px}
+/* What changed: cards with paired bars on a shared zero line */
+.chcards{list-style:none;padding:0;margin:12px 0 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.chcards li{display:flex}.chcards .cc{display:grid;grid-template-columns:1fr auto;grid-template-areas:"l l" "v s" "c c";gap:4px 10px;width:100%;text-align:left;padding:12px;border:1px solid var(--line);background:none;border-radius:2px;font-size:13px;min-height:44px}
+.chcards button.cc:hover,.chcards button.cc:focus-visible{border-color:var(--cobalt)}
+.cc-l{grid-area:l;font-weight:600}.chcards svg{grid-area:s;align-self:center}.cc-v{grid-area:v;display:flex;flex-direction:column;gap:2px}.cc-v b{font-weight:600}.cc-v>*{white-space:nowrap}
+.cc-c{grid-area:c}.cc-c.up{color:var(--pos)}.cc-c.dn{color:var(--neg)}.cc-c.flat{color:var(--mute)}
+.chcards .pv{fill:var(--mute);opacity:.45}.chcards .cu{fill:var(--cobalt)}.chcards .cu.neg{fill:var(--neg)}.chcards .zero{stroke:var(--ink);stroke-width:1;opacity:.5}
+/* Currency movements: sparkline, shared-scale diverging bar, readout */
+.fxrows{list-style:none;padding:0;margin:14px 0}
+.fxrow{display:grid;grid-template-columns:minmax(150px,1.2fr) 160px minmax(90px,1fr) 64px minmax(200px,1.4fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.fx-n b{margin-right:4px}.fx-sp{width:160px;height:34px;cursor:crosshair;touch-action:pan-y}.fx-sp polyline{fill:none;stroke:var(--cobalt);stroke-width:1.5}.fx-cur{stroke:var(--ink);stroke-width:1;opacity:.6}
+.fx-sp:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+.fx-bar{position:relative;height:12px;border-left:0}.fx-bar:before{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--ink);opacity:.5}
+.fx-bar i{position:absolute;top:0;bottom:0}.fx-bar i.up{background:var(--pos)}.fx-bar i.dn{background:var(--neg)}
+.fx-c{font-variant-numeric:tabular-nums;text-align:right}.fx-c.up{color:var(--pos)}.fx-c.dn{color:var(--neg)}.fx-r{font-size:13px}
+@media (max-width:760px){.fxrow{grid-template-columns:1fr auto;grid-template-areas:"n c" "s s" "b b" "r r";gap:6px}.fx-n{grid-area:n}.fx-c{grid-area:c}.fx-sp{grid-area:s;width:100%;height:40px}.fx-bar{grid-area:b}.fx-r{grid-area:r}}
+/* Central-bank decision strip */
+.pstrip{margin:8px 0 6px}.pstrip svg{display:block;overflow:visible}.ps-l,.ps-t{font-size:12px;fill:var(--mute)}.ps-axis{stroke:var(--line)}
+.ps-hit{fill:transparent}.ps-m.us{fill:var(--cobalt)}.ps-m.in{fill:var(--c3)}.pstrip a:focus-visible .ps-m,.pstrip a:hover .ps-m{stroke:var(--ink);stroke-width:2}
+.pstrip a:focus-visible{outline:none}.pstrip a:focus-visible .ps-hit{stroke:var(--cobalt);stroke-width:2}
+.pol-list summary{cursor:pointer;font-size:14px;padding:6px 0}

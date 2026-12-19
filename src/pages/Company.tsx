@@ -6,7 +6,7 @@ import { ago, categoriesOf, effStatus, etTime, itemText, useData, useStatus, typ
 import { Tag } from '../ui'
 import { downloadText, toCsv } from '../lib/csv'
 import { Loading, SectionNav, usePageTitle } from '../lib/page'
-import { metricOf } from '../lib/viz'
+import { changesOf, metricOf } from '../lib/viz'
 import { ENTITIES } from '../data/technology-ecosystem'
 import { category } from '../lib/ecosystem'
 import { PinButton } from '../lib/pin'
@@ -14,7 +14,7 @@ import { RevenueStrip } from './Watchlist'
 import { FORM_ORDER } from '../lib/viz'
 import { currencyOf } from '../data'
 import { newestFiling } from '../lib/glance'
-import { CashFlowChart, FilingTimeline, evKey } from '../lib/vizcharts'
+import { CashFlowChart, ChangeCards, FilingTimeline, evKey } from '../lib/vizcharts'
 
 const href = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`)
 const pct = (v: number) => show(v, 'pct')
@@ -90,7 +90,7 @@ export default function Company() {
                 {fig('Operating margin', show(co.derived.operatingMargin ?? null, 'pct'))}
                 {fig('Net income', co.metrics.netIncome != null ? money(co.metrics.netIncome) : 'n/a')}
                 {fig(<>Free cash flow <Link className="mute" to="/methodology/metrics/defs">(calculated)</Link></>, co.derived.freeCashFlow != null ? money(co.derived.freeCashFlow) : 'n/a')}
-                {fig('Latest filing', last ? <Link to={`/narrative?f=${encodeURIComponent(evKey(last))}`}>Form {last.form}, {last.filed}</Link> : 'None in the last 120 days')}
+                {fig('Latest filing', last ? <Link to={`/narrative?f=${encodeURIComponent(evKey(last))}`}>Form {last.form}, {last.filed}</Link> : `None since ${fil.data?.since ?? 'the start of the window'}`)}
               </dl>
               <p className="note ch-src">From the {co.annualForm ?? '10-K'} filed {co.filed}, <a href={filingUrl(co.cik, co.accession)}>original filing</a>{co.standard === 'IFRS' ? ', prepared under IFRS' : ''}{cur !== 'USD' ? `, in ${CURRENCY_NAME[cur] ?? cur}, not converted` : ''}. Annual reported figures, not prices.</p>
               {newer && <p className="note ch-src newer" role="note">A newer annual report exists: the {newer.form} for the fiscal year ended {newer.period}, filed {newer.filed}. Its figures are not in the SEC’s XBRL company facts that this site reads, so the latest year shown here is {co.fiscalYearEnd}. <a href={filingUrl(co.cik, newer.accession)}>Read the {newer.form}</a></p>}
@@ -107,6 +107,16 @@ export default function Company() {
 
       {co && (
         <section id="history">
+          {(() => {
+            const ch = changesOf(ys)
+            return ch ? (
+              <div className="whatchanged">
+                <h2>What changed in the latest annual report</h2>
+                <p className="note">Fiscal year ended {ch.cur.fiscalYearEnd} against the year before, from the {co.annualForm ?? '10-K'} <a href={filingUrl(co.cik, ch.cur.accession)}>filed {ch.cur.filed}</a>{cur !== 'USD' ? `, in ${CURRENCY_NAME[cur] ?? cur}` : ''}. These are reported annual figures, and a change says nothing about why it happened or how markets reacted. Select a card to highlight that year in the charts below.</p>
+                <ChangeCards rows={ch.rows} prevEnd={ch.prev.fiscalYearEnd} curEnd={ch.cur.fiscalYearEnd} money={money} onOpen={() => setYear(ch.cur.fiscalYearEnd)} />
+              </div>
+            ) : null
+          })()}
           <h2>Financial history</h2>
           <p className="note">Validated annual observations only, oldest to newest, up to six consecutive fiscal years. Hover or focus a year to read it, or select a year to highlight it in every chart and in the statements table.</p>
           <div className="seg" role="group" aria-label="Fiscal year to highlight">
@@ -125,6 +135,13 @@ export default function Company() {
             {chart('Operating margin', 'operatingMargin', 'derived', 'line', pct, 'pp')}
             {chart('Free cash flow', 'freeCashFlow', 'derived', 'bar', money)}
             {chart('Revenue growth', 'revenueGrowth', 'derived', 'line', pct, 'pp')}
+          </div>
+          <h3>Balance sheet and returns</h3>
+          <div className="charts">
+            {chart('Total assets', 'totalAssets', 'metrics', 'bar', money)}
+            {chart('Capital expenditure', 'capex', 'metrics', 'bar', money)}
+            {chart('Return on equity', 'roe', 'derived', 'line', pct, 'pp')}
+            {chart('Debt-to-equity', 'debtToEquity', 'derived', 'line', (v: number) => `${v.toFixed(2)}×`)}
           </div>
           <h3>Where operating cash went</h3>
           <CashFlowChart company={name} fmt={money} active={year} years={seriesOf(ys, 'operatingCashFlow', 'metrics').map(p => {
@@ -163,7 +180,7 @@ export default function Company() {
               <FilingTimeline events={fil.data.events.filter(e => e.ticker === T)} visible={e => events.includes(e)} selectedKey={picked} group="company" from={fil.data.since} to={[fil.data.retrievedAt.slice(0, 10), ...fil.data.events.map(e => e.filed)].sort().pop() as string}
                 onSelect={e => { const k = evKey(e); setPicked(k === picked ? null : k); if (k !== picked) setTimeout(() => document.getElementById(`fl-${k}`)?.scrollIntoView({ block: 'nearest' }), 50) }} />
             )}
-            <p className="note">{events.length} filings in the last 120 days that the refresh keeps. {cik ? <a href={edgarCompanyUrl(cik)}>All filings on SEC EDGAR</a> : null}</p>
+            <p className="note">{events.length} filings since {fil.data?.since ?? 'the start of the window'}, the start of the year the refresh keeps. {cik ? <a href={edgarCompanyUrl(cik)}>All filings on SEC EDGAR</a> : null}</p>
             <ul className="plain">
               {events.map(e => (
                 <li key={e.accession ?? e.url} id={`fl-${evKey(e)}`} className={picked === evKey(e) ? 'pick' : undefined}>

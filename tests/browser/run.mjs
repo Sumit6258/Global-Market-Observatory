@@ -13,8 +13,8 @@ const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
 const PORT = Number(process.env.PORT ?? 4319)
 const BASE = `http://localhost:${PORT}/#`
 const KEY = 'gmo:watchlist:v1'
-const WIDTHS = [320, 375, 390, 768, 1024, 1280, 1440]
-const ROUTES = ['/', '/technology', '/technology?lm=revenueGrowth', '/technology-ecosystem', '/technology-ecosystem/sify', '/narrative', '/companies', '/company/NVDA', '/compare', '/watchlist', '/methodology', '/methodology/sources/registry', '/no-such-page']
+const WIDTHS = [320, 360, 375, 390, 430, 768, 1024, 1280, 1440]
+const ROUTES = ['/', '/technology', '/technology?lm=revenueGrowth', '/technology-ecosystem', '/technology-ecosystem/sify', '/narrative', '/companies', '/company/NVDA', '/compare', '/compare?c=INFY,WIT,SIFY&m=capex', '/company/SIFY', '/narrative?ctry=India&from=2026-10-01', '/watchlist', '/methodology', '/methodology/sources/registry', '/no-such-page']
 
 const results = []
 async function check(name, fn) {
@@ -529,12 +529,12 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
     await go(page, '/narrative')
     await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'Last 7 days' }).click(); await page.waitForTimeout(250)
     expect(page.url().includes('days=7'), page.url())
-    const note = await page.locator('.seg[aria-label="Period"] + p.note').innerText()
+    const note = await page.locator('.range + p.note').innerText()
     const m = /from (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)/.exec(note)
     expect(m && /not today’s date/.test(note), note)
     const dates = await page.$$eval('h2:has-text("All filings") ~ ul.plain > li', lis => lis.map(li => /\d{4}-\d\d-\d\d/.exec(li.textContent)?.[0]))
     expect(dates.every(d => d >= m[1] && d <= m[2]), `outside: ${dates.filter(d => d < m[1]).join(',')}`)
-    await page.getByRole('button', { name: 'All 120 days' }).click(); await page.waitForTimeout(250)
+    await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'All filings' }).click(); await page.waitForTimeout(250)
     expect(!page.url().includes('days='), 'period not cleared')
   })
   await check('p14: every filing timeline marker can be reached with a pointer, same-day filings included', async () => {
@@ -610,7 +610,100 @@ const sify = async (name, fn) => hasSify ? check(name, fn) : (results.push([true
   await ctx.close()
 }
 
-// ---------- Layout at seven widths, with pinned companies ----------
+// ---------- Release: filing intelligence, company changes, Compare measures, currencies, registry evidence ----------
+const hasFx = (() => { try { return JSON.parse(readFileSync(`${root}dist/data/fx-major.json`, 'utf8')).series.length === 6 } catch { return false } })()
+const fx = async (name, fn) => hasFx ? check(name, fn) : (results.push([true, `${name} (skipped: no currency data yet, run Refresh data)`]), console.log(`skip ${name} (no currency data yet: run the Refresh data workflow)`))
+{
+  const { ctx, page, errors } = await fresh()
+  await check('release: the production bundle carries no synthetic data generator and no page shows a DEMO figure', async () => {
+    const { readdirSync } = await import('node:fs')
+    const js = readdirSync(`${root}dist/assets`).filter(f => f.endsWith('.js')).map(f => readFileSync(`${root}dist/assets/${f}`, 'utf8')).join('\n')
+    // The DEMO random walk, x *= 1 + (r() - 0.5) * 2 * vol, survives minification as "-.5)*2*". It must be compiled out.
+    expect(!/-\.5\)\*2\*/.test(js), 'the DEMO random-walk generator is in the production bundle')
+    expect(!js.includes('Synthetic DEMO series'), 'DEMO chart labels are in the production bundle')
+    const shown = []
+    for (const r of ['/', '/technology', '/methodology', '/methodology/sources/registry']) { await go(page, r); if (await page.locator('.tag.demo, [aria-label*="Synthetic"]').count()) shown.push(r) }
+    expect(!shown.length, `DEMO content on ${shown.join(', ')}`)
+  })
+  await check('release: the Technology fundamentals table names each company’s report and currency, and no longer says US only', async () => {
+    await go(page, '/technology')
+    const main = await page.locator('main').innerText()
+    expect(!main.includes('US company fundamentals'), 'old US-only heading')
+    expect(await page.getByRole('heading', { name: 'Company fundamentals' }).isVisible(), 'no heading')
+    const wit = await page.locator('tr', { has: page.locator('a[href="#/company/WIT"]') }).first().innerText()
+    expect(/20-F, INR/.test(wit), `Wipro row: ${wit.slice(0, 80)}`)
+  })
+  await check('release: the directory note counts the US dollar companies from the data', async () => {
+    await go(page, '/companies')
+    const note = await page.locator('main').innerText()
+    const n = Number(/against the (\d+) companies reporting in US dollars/.exec(note)?.[1])
+    const usd = JSON.parse(readFileSync(`${root}dist/data/fundamentals.json`, 'utf8')).companies.filter(c => (c.currency ?? 'USD') === 'USD').length
+    expect(n === usd, `note says ${n}, data has ${usd}`)
+    expect(!note.includes('latest annual 10-K figure'), 'old 10-K-only wording')
+  })
+  await check('release: the timeline filters by country and by a custom date range, and a preset clears the range', async () => {
+    await go(page, '/narrative')
+    const country = page.getByLabel('Country')
+    await country.selectOption('India'); await page.waitForTimeout(250)
+    expect(page.url().includes('ctry=India'), 'country not in the address')
+    const tickers = await page.locator('ul.plain li b a').evaluateAll(as => as.map(a => /\(([A-Z]+)\)/.exec(a.textContent)?.[1]))
+    const india = JSON.parse(readFileSync(`${root}dist/data/companies.json`, 'utf8')).companies.filter(c => c.country === 'India').map(c => c.ticker)
+    expect(tickers.length > 0 && tickers.every(t => india.includes(t)), `non-Indian filings listed: ${tickers.filter(t => !india.includes(t))}`)
+    const since = JSON.parse(readFileSync(`${root}dist/data/filings.json`, 'utf8')).since
+    await page.getByRole('group', { name: 'Custom date range' }).getByLabel('From').fill(since); await page.waitForTimeout(250)
+    expect(page.url().includes(`from=${since}`), 'range not in the address')
+    expect(await page.getByRole('button', { name: 'All filings' }).getAttribute('aria-pressed') === 'false', 'preset still pressed with a custom range')
+    await page.getByRole('button', { name: 'Last 30 days' }).click(); await page.waitForTimeout(250)
+    expect(!page.url().includes('from='), 'preset did not clear the range')
+  })
+  await check('release: central-bank decisions link only to the banks’ own statements and follow the country filter', async () => {
+    await go(page, '/narrative')
+    const hrefs = await page.locator('.pstrip a').evaluateAll(as => as.map(a => a.getAttribute('href')))
+    expect(hrefs.length > 0, 'no decision markers')
+    expect(hrefs.every(h => /^https:\/\/www\.(federalreserve\.gov|rbi\.org\.in)\//.test(h)), `unexpected source: ${hrefs.find(h => !/federalreserve|rbi/.test(h))}`)
+    await go(page, '/narrative?ctry=India')
+    const after = await page.locator('.pstrip a').evaluateAll(as => as.map(a => a.getAttribute('href')))
+    expect(after.length > 0 && after.every(h => h.includes('rbi.org.in')), 'India filter still shows other banks')
+  })
+  await check('release: what changed draws paired bars and a card highlights the latest year in the charts', async () => {
+    await go(page, '/company/MSFT')
+    const cards = page.locator('.chcards button.cc')
+    expect(await cards.count() >= 6, `only ${await cards.count()} change cards`)
+    expect(/percentage points/.test(await page.locator('.chcards').innerText()), 'margins not in percentage points')
+    await cards.first().click(); await page.waitForTimeout(200)
+    expect(await page.getByRole('region', { name: 'Selected fiscal year' }).isVisible(), 'year not highlighted')
+    expect(await page.getByRole('heading', { name: 'Balance sheet and returns' }).isVisible(), 'no balance sheet charts')
+  })
+  await check('release: Compare offers cash-flow and balance-sheet measures and keeps share prices separate', async () => {
+    await go(page, '/compare?c=INFY,WIT,SIFY&m=capex')
+    const opts = await page.getByLabel('Measure').locator('option').allInnerTexts()
+    for (const o of ['Capital expenditure', 'Operating cash flow', 'Return on equity', 'Debt-to-equity']) expect(opts.includes(o), `no ${o}`)
+    expect(/report in Indian rupees/.test(await page.locator('main').innerText()), 'rupee companies not set apart on a money measure')
+    expect(await page.getByRole('heading', { name: 'Share-price performance' }).isVisible(), 'no share-price section')
+    expect(/Not available\./.test(await page.locator('.unavail').innerText()), 'share prices not marked unavailable')
+  })
+  await check('release: most registry roles of covered companies cite their 10-K or 20-F with a section', async () => {
+    await go(page, '/technology-ecosystem/nvidia')
+    expect(await page.locator('main a[href*="nvda-20260125.htm"]').count() >= 1, 'no 10-K link on NVIDIA')
+    const text = await page.locator('main').innerText()
+    const m = /(\d+) of (\d+) role classifications/.exec(text)
+    expect(m && Number(m[1]) >= 70, `only ${m?.[1]} roles checked`)
+  })
+  await fx('release: currency movements draw six currencies, switch period in the address and read a day by keyboard', async () => {
+    await go(page, '/')
+    const rows = page.locator('#currencies .fxrow')
+    expect(await rows.count() === 6, `rows: ${await rows.count()}`)
+    await page.locator('#currencies').getByRole('button', { name: '1 Year' }).click(); await page.waitForTimeout(200)
+    expect(page.url().includes('fxp=1+Year') || page.url().includes('fxp=1%20Year'), `period not in the address: ${page.url()}`)
+    const sp = page.locator('#currencies .fx-sp').first()
+    await sp.focus(); await page.keyboard.press('Home'); await page.waitForTimeout(100)
+    expect(/ on \d{4}-\d\d-\d\d: /.test(await page.locator('#currencies .fx-r').first().innerText()), 'keyboard readout missing')
+  })
+  await check('release: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
+  await ctx.close()
+}
+
+// ---------- Layout at nine widths, with pinned companies ----------
 for (const width of WIDTHS) {
   await check(`layout ${width}px: no page scrolls sideways`, async () => {
     const { ctx, page } = await fresh({ width, height: 900, storage: seed(['NVDA', 'MSFT', 'SNOW']) })
@@ -622,7 +715,7 @@ for (const width of WIDTHS) {
 }
 
 // ---------- Accessibility ----------
-for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) {
+for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [768, 'light'], [390, 'light'], [390, 'dark']]) {
   for (const pins of [[], ['NVDA', 'MSFT']]) {
     await check(`axe ${width}px ${theme}, ${pins.length ? 'with pins' : 'no pins'}: no WCAG A/AA or best-practice violations`, async () => {
       const { ctx, page } = await fresh({ width, height: 900, theme, storage: seed(pins) })

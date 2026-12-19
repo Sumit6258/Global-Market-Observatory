@@ -3,6 +3,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dedupeFilings, validateFilings, validateFx } from './validate.mjs'
 import { filingsOf, profileOf } from './sec.mjs'
+import { FX_QUOTES, parseFxRows } from './fx.mjs'
 import { SCHEMA, diagnose, extract, validateFundamentals, IFRS, US_GAAP } from './fundamentals.mjs'
 
 const OUT = 'public/data'
@@ -52,18 +53,31 @@ await run('fx-usd-inr', 'USD/INR exchange rate', 'frankfurter', 'END-OF-DAY', as
   return { asOf, records: pts.length }
 })
 
+// The US dollar against major currencies: the same Frankfurter reference rates, two years, one series per currency.
+// Every series is validated on its own; if any fails, the whole dataset keeps its last good file.
+await run('fx-major', 'US dollar against major currencies', 'frankfurter', 'END-OF-DAY', async () => {
+  const from = new Date(Date.now() - 2 * 365.25 * 864e5).toISOString().slice(0, 10)
+  const j = await get(`https://api.frankfurter.dev/v2/rates?from=${from}&base=USD&quotes=${FX_QUOTES.join(',')}`, 'Global-Market-Observatory')
+  const series = [...parseFxRows(j)].map(([quote, pts]) => { validateFx(pts, new Date(), 400); return { quote, dates: pts.map(p => p[0]), values: pts.map(p => p[1]) } })
+  const asOf = series.map(s => s.dates.at(-1)).sort()[0]
+  await save('fx-major.json', { source: 'frankfurter', base: 'USD', asOf, retrievedAt: now, series })
+  return { asOf, records: series.reduce((n, s) => n + s.dates.length, 0), note: `${series.length} currencies against the US dollar: ${series.map(s => s.quote).join(', ')}` }
+})
+
 // Company filings: SEC EDGAR. Needs a declared User-Agent with a contact email and at most 10 requests per second.
 const US = [['MSFT', 'Microsoft'], ['NVDA', 'NVIDIA'], ['GOOGL', 'Alphabet'], ['AMZN', 'Amazon'], ['META', 'Meta'], ['AAPL', 'Apple'], ['ORCL', 'Oracle'], ['ADBE', 'Adobe'], ['CRM', 'Salesforce'], ['NOW', 'ServiceNow'], ['PLTR', 'Palantir'], ['SNOW', 'Snowflake'], ['DDOG', 'Datadog'], ['NET', 'Cloudflare'], ['CRWD', 'CrowdStrike'], ['MDB', 'MongoDB'], ['AVGO', 'Broadcom'], ['AMD', 'AMD'], ['INTC', 'Intel'], ['IBM', 'IBM'], ['CSCO', 'Cisco']]
 // Indian technology companies that file with the SEC as foreign private issuers: annual reports on Form 20-F in IFRS, current reports
 // on Form 6-K. The third value is the presentation currency their 20-F uses; a refresh that detects another currency drops the company.
 const INDIA = [['INFY', 'Infosys', 'USD'], ['WIT', 'Wipro', 'INR'], ['SIFY', 'Sify Technologies', 'INR']]
+const FILING_DAYS = 365
 const COVERED = [...US.map(([ticker, company]) => ({ ticker, company, profile: US_GAAP, currency: 'USD' })), ...INDIA.map(([ticker, company, currency]) => ({ ticker, company, profile: IFRS, currency }))]
 await run('sec-filings', 'Company filings with the SEC (8-K, 10-Q, 10-K, 6-K, 20-F)', 'sec-edgar', 'HISTORICAL', async () => {
   if (!CONTACT) throw new Error('the SEC_CONTACT_EMAIL repository variable is not set')
   const ua = `Global-Market-Observatory ${CONTACT}`
   const map = await get('https://www.sec.gov/files/company_tickers.json', ua)
   const byTicker = new Map(Object.values(map).map(c => [c.ticker, c]))
-  const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10)
+  // One year of filings: the SEC submissions index holds at least the most recent year for every company.
+  const since = new Date(Date.now() - FILING_DAYS * 864e5).toISOString().slice(0, 10)
   const events = [], failed = [], profiles = []
   for (const { ticker, company } of COVERED) {
     const c = byTicker.get(ticker)
@@ -80,7 +94,7 @@ await run('sec-filings', 'Company filings with the SEC (8-K, 10-Q, 10-K, 6-K, 20
   const list = validateFilings(dedupeFilings(events))
   await save('companies.json', { source: 'sec-edgar', retrievedAt: now, companies: profiles })
   await save('filings.json', { source: 'sec-edgar', retrievedAt: now, since, events: list })
-  return { asOf: list[0].accepted, records: list.length, note: `covers ${COVERED.length} of ${COVERED.length} companies, last 120 days, company profiles for ${profiles.length}` }
+  return { asOf: list[0].accepted, records: list.length, note: `covers ${COVERED.length} of ${COVERED.length} companies, last ${FILING_DAYS} days, company profiles for ${profiles.length}` }
 })
 
 // Annual fundamentals: SEC XBRL company facts, latest 10-K (US GAAP) or 20-F (IFRS) per company. A transport failure keeps the last good file.

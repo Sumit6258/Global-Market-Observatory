@@ -2,8 +2,8 @@
 const ISO_DAY = /^\d{4}-\d\d-\d\d$/
 
 // pts: [[YYYY-MM-DD, rate]] sorted ascending. Throws on anything that should not be published.
-export function validateFx(pts, today = new Date()) {
-  if (pts.length < 1000) throw new Error(`FX series too short (${pts.length} points)`)
+export function validateFx(pts, today = new Date(), min = 1000) {
+  if (pts.length < min) throw new Error(`FX series too short (${pts.length} points)`)
   for (let i = 0; i < pts.length; i++) {
     const [d, v] = pts[i]
     if (!ISO_DAY.test(d) || Number.isNaN(Date.parse(d))) throw new Error(`invalid FX date ${d}`)

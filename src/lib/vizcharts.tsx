@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useNavigate } from 'react-router-dom'
 import { ENTITIES, LAYERS } from '../data/technology-ecosystem'
 import type { Filing, FundCo } from '../data'
-import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot, GROUP_NAME, type LayerRow } from './viz'
+import type { PolicyEvent } from '../data/policy-events'
+import { RANGES, bubblePoints, customSpan, formGroup, layerGroups, measure, nearestIndex, nextInDirection, niceTicks, rangeIndices, weekBuckets, type Dir, type Range, type Spot, type YearChangeRow, GROUP_NAME, type LayerRow } from './viz'
 import { downloadText, toCsv } from './csv'
 import { CopyLink } from './page'
 import { useQueryParam } from './urlstate'
@@ -498,6 +499,79 @@ export function LayerStrips({ rows, label, fmt, axis, onOpen }: { rows: LayerRow
         <thead><tr><th scope="col">Layer</th><th scope="col">Median</th><th scope="col">Companies</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.n}><th scope="row">{r.n}. {r.name}</th><td>{r.median === null ? (r.points.length ? 'too few companies for a median' : 'no covered company') : fmt(r.median)}</td><td>{r.points.map(p => `${p.company} ${fmt(p.v)}`).join('; ') || 'none'}</td></tr>)}</tbody>
       </table></div>
+    </div>
+  )
+}
+
+// Spending, leverage and cash are not good or bad in themselves, so their changes are not coloured as gains or losses.
+const NEUTRAL = ['capex', 'debtToEquity', 'cash']
+// What changed between the two latest fiscal years. Each card draws the two years as bars from a shared zero line, so the
+// size of a change is read from the bars and never exaggerated by a cropped axis. Selecting a card opens the full history.
+export function ChangeCards({ rows, prevEnd, curEnd, money, onOpen }: { rows: YearChangeRow[]; prevEnd: string; curEnd: string; money: (v: number) => string; onOpen?: (key: string) => void }) {
+  const val = (r: YearChangeRow, v: number) => (r.kind === 'money' ? money(v) : r.kind === 'pct' ? show(v, 'pct') : `${v.toFixed(2)}×`)
+  const sgn = (v: number, d = 1) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`
+  const chg = (r: YearChangeRow) => r.change === null ? 'No percentage change: the earlier year is zero or negative.'
+    : r.changeKind === 'pp' ? `${sgn(r.change * 100)} percentage points` : r.changeKind === 'x' ? `${sgn(r.change, 2)}× ` : `${sgn(r.change * 100)}%`
+  const yr = (d: string) => `FY ${d.slice(0, 4)}`
+  return (
+    <ul className="chcards" data-avoid-float="" aria-label={`Changes from the fiscal year ended ${prevEnd} to the year ended ${curEnd}`}>
+      {rows.map(r => {
+        const W = 96, H = 52, lo = Math.min(0, r.prev, r.cur), hi = Math.max(0, r.prev, r.cur), span = hi - lo || 1
+        const y = (v: number) => 4 + ((hi - v) / span) * (H - 8), z = y(0)
+        const bar = (v: number, x: number, cls: string) => <rect className={cls} x={x} width={30} y={Math.min(y(v), z)} height={Math.max(1, Math.abs(y(v) - z))} />
+        const dir = r.change === null ? 'flat' : r.change > 0 ? 'up' : r.change < 0 ? 'dn' : 'flat'
+        const body = (
+          <>
+            <span className="cc-l">{r.label}</span>
+            <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
+              {bar(r.prev, 8, 'pv')}{bar(r.cur, 52, r.cur < 0 ? 'cu neg' : 'cu')}
+              <line x1={0} x2={W} y1={z} y2={z} className="zero" />
+            </svg>
+            <span className="cc-v"><span className="mute">{yr(prevEnd)} {val(r, r.prev)}</span><b>{yr(curEnd)} {val(r, r.cur)}</b></span>
+            <span className={`cc-c ${NEUTRAL.includes(r.key) ? 'flat' : dir}`}>{chg(r)}{r.flip === 'to-loss' ? ', turned to a net loss' : r.flip === 'to-profit' ? ', returned to a profit' : ''}</span>
+          </>
+        )
+        return <li key={r.key}>{onOpen ? <button className="cc" onClick={() => onOpen(r.key)} aria-label={`${r.label}: ${val(r, r.prev)} in the year ended ${prevEnd}, ${val(r, r.cur)} in the year ended ${curEnd}, ${chg(r)}${r.flip === 'to-loss' ? ', turned to a net loss' : r.flip === 'to-profit' ? ', returned to a profit' : ''}`}>{body}</button> : <div className="cc">{body}</div>}</li>
+      })}
+    </ul>
+  )
+}
+
+// Central-bank decisions on the same calendar as the filings. Each marker is a link to the bank's own statement. The strip
+// places events in time only: it draws no line between a decision and any filing, and implies no effect of one on the other.
+export function PolicyStrip({ events, from, to }: { events: PolicyEvent[]; from: string; to: string }) {
+  const [box, w] = useWidth()
+  const lanes = [...new Set(events.map(e => e.country))]
+  const L = w < 520 ? 92 : 150, R = 16, RH = 40, top = 8
+  const t0 = Date.parse(`${from}T00:00:00Z`), t1 = Math.max(t0 + 864e5, Date.parse(`${to}T00:00:00Z`))
+  const X = (d: string) => L + ((Date.parse(`${d}T00:00:00Z`) - t0) / (t1 - t0)) * (w - L - R)
+  const H = top + lanes.length * RH + 24
+  const nt = w < 520 ? 2 : 4
+  const ticks = Array.from({ length: nt }, (_, k) => new Date(t0 + ((t1 - t0) * k) / (nt - 1)).toISOString().slice(0, 10))
+  const fmt = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: t1 - t0 > 300 * 864e5 ? 'numeric' : undefined, timeZone: 'UTC' })
+  return (
+    <div ref={box} className="pstrip" data-avoid-float="">
+      {w > 0 && lanes.length > 0 && (
+        <svg width={w} height={H} role="group" aria-label={`Central-bank decisions from ${from} to ${to}`}>
+          {lanes.map((c, i) => {
+            const y = top + i * RH + RH / 2
+            return (
+              <g key={c}>
+                <text x={0} y={y + 4} className="ps-l">{c === 'United States' ? (w < 520 ? 'US Fed' : 'US Federal Reserve') : (w < 520 ? 'RBI' : 'Reserve Bank of India')}</text>
+                <line x1={L} x2={w - R} y1={y} y2={y} className="ps-axis" />
+                {events.filter(e => e.country === c).map(e => (
+                  <a key={e.url} href={e.url} aria-label={`${e.title}, published ${e.date}, on the central bank’s website`}>
+                    <title>{`${e.title}, published ${e.date}`}</title>
+                    <circle cx={X(e.date)} cy={y} r={14} className="ps-hit" />
+                    <rect x={X(e.date) - 6} y={y - 6} width={12} height={12} transform={`rotate(45 ${X(e.date)} ${y})`} className={`ps-m ${c === 'India' ? 'in' : 'us'}`} />
+                  </a>
+                ))}
+              </g>
+            )
+          })}
+          {ticks.map((d, k) => <text key={d} x={Math.min(w - R, Math.max(L, X(d)))} y={H - 6} textAnchor={k === 0 ? 'start' : k === nt - 1 ? 'end' : 'middle'} className="ps-t">{fmt(d)}</text>)}
+        </svg>
+      )}
     </div>
   )
 }

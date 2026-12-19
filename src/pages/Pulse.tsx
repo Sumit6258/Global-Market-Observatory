@@ -6,7 +6,7 @@ import { Chg, SourceLine, Tag } from '../ui'
 import { ago, useData, useStatus, type CompaniesFile, type FilingsFile, type FundFile, type FxFile } from '../data'
 import { retDate as monthRet } from '../engine'
 import { filingsWindow, newestFiling, pulseSummary } from '../lib/glance'
-import { Activity, Changes, Fx } from './Live'
+import { Activity, Changes, Fx, FxMajor } from './Live'
 import Glance from './Glance'
 import { usePageTitle } from '../lib/page'
 import { useWatchlist } from '../lib/watchlist'
@@ -43,6 +43,7 @@ export default function Pulse() {
       <MyCompanies />
 
       <Fx />
+      <FxMajor />
       <section>
         <h2>What Changed?</h2>
         <Activity />

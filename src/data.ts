@@ -74,3 +74,6 @@ export const effStatus = (d: DS): Status => {
 export interface FxFile { asOf: string; retrievedAt: string; dates: string[]; values: number[] }
 
 export const currencyOf = (c: { currency?: string } | null | undefined) => c?.currency ?? 'USD'
+
+// The US dollar against several currencies. Each value is units of the quote currency per US dollar.
+export interface FxMajorFile { asOf: string; retrievedAt: string; base: 'USD'; series: { quote: string; dates: string[]; values: number[] }[] }

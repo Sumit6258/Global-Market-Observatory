@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test scripts/*.test.mjs && vitest run src",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters --noFallthroughCasesInSwitch --noImplicitReturns && node --check scripts/fetch-data.mjs && node --check scripts/fundamentals.mjs && node --check scripts/sec.mjs && node --check scripts/fx.mjs && node --check scripts/validate.mjs && node --check tests/browser/run.mjs",
     "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {

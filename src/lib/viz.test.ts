@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FundCo, FundYear } from '../data'
-import { alignByOrdinal, bubblePoints, customSpan, indexTo100, layerGroups, measure, metricOf, nextInDirection, nearestIndex, niceTicks, rangeIndices, rangeStart, weekBuckets, weekStart } from './viz'
+import { alignByOrdinal, bubblePoints, customSpan, indexTo100, layerGroups, measure, metricOf, nextInDirection, nearestIndex, niceTicks, rangeIndices, rangeStart, weekBuckets, weekStart, changesOf, periodStartIndex, currencyChange } from './viz'
 
 const days = Array.from({ length: 800 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10))
 
@@ -126,4 +126,42 @@ describe('arrow-key movement', () => {
     expect(nextInDirection(s, 'p', 'right')).toBe('near'); expect(nextInDirection(s, 'p', 'up')).toBe('up'); expect(nextInDirection(s, 'near', 'left')).toBe('p')
   })
   it('falls back to the first mark if the current one is unknown', () => { expect(nextInDirection(pts, 'missing', 'right', true)).toBe('a1') })
+})
+
+describe('what changed between the two latest fiscal years', () => {
+  // Sify Technologies, 20-F for fiscal 2025 (INR): figures as reported in the filing.
+  const y = (fiscalYearEnd: string, metrics: Record<string, number | null>, derived: Record<string, number | null>) => ({ fiscalYearEnd, filed: '2025-06-09', accession: 'a', metrics, derived })
+  const fy25 = y('2025-03-31', { revenue: 39885580000, netIncome: -784958000, capex: 11093921000, operatingCashFlow: 8647075000, cash: 4997210000 }, { operatingMargin: 2256791000 / 39885580000, freeCashFlow: -2446846000, debtToEquity: null })
+  const fy24 = y('2024-03-31', { revenue: 35633922000, netIncome: 168939000, capex: 11121455000, operatingCashFlow: 5934065000, cash: 4105489000 }, { operatingMargin: 2399411000 / 35633922000, freeCashFlow: -5187390000, debtToEquity: null })
+  const ch = changesOf([fy25, fy24])!
+  const row = (k: string) => ch.rows.find(r => r.key === k)!
+  it('takes revenue growth from the two reported years', () => expect(row('revenue').change).toBeCloseTo(39885580000 / 35633922000 - 1, 10))
+  it('reports margin changes in percentage points', () => {
+    expect(row('operatingMargin').changeKind).toBe('pp')
+    expect(row('operatingMargin').change! * 100).toBeCloseTo(-1.075, 2)
+  })
+  it('flags a swing from profit to loss', () => expect(row('netIncome').flip).toBe('to-loss'))
+  it('never takes a percentage of a negative base', () => {
+    expect(row('freeCashFlow').prev).toBeLessThan(0)
+    expect(row('freeCashFlow').change).toBeNull()
+  })
+  it('leaves out an item missing in either year', () => expect(ch.rows.some(r => r.key === 'debtToEquity')).toBe(false))
+  it('compares only consecutive fiscal years', () => {
+    expect(changesOf([fy25, { ...fy24, fiscalYearEnd: '2023-03-31' }])).toBeNull()
+    expect(changesOf([fy25])).toBeNull()
+  })
+})
+
+describe('currency movements', () => {
+  const dates = ['2025-12-31', '2026-01-02', '2026-11-14', '2026-12-14', '2026-12-15']
+  it('starts a period at the last observation on or before its target date', () => {
+    expect(periodStartIndex(dates, '1 Month')).toBe(2)
+    expect(periodStartIndex(dates, 'YTD')).toBe(0)
+    expect(periodStartIndex(dates, '1 Year')).toBeNull()
+  })
+  it('reports the currency’s own change against the dollar', () => {
+    // 88 rupees per dollar falling to 80 means the rupee strengthened by 10%.
+    expect(currencyChange(88, 80)).toBeCloseTo(0.1, 12)
+    expect(currencyChange(80, 88)).toBeCloseTo(-0.0909, 4)
+  })
 })

@@ -106,7 +106,7 @@ export default function Companies() {
           </div>
           {otherCur.length > 0 && <p className="note">{otherCur.map(r => r.company).join(' and ')} {otherCur.length === 1 ? 'reports' : 'report'} in {[...new Set(otherCur.map(r => CURRENCY_NAME[r.currency ?? ''] ?? r.currency))].join(' and ')}. Revenue is shown in the reporting currency, without a bar, and sorts after the US dollar figures: amounts in different currencies are not compared. Growth and margin are ratios and compare directly.</p>}
           {!rows.length && (mineOn && !mine.length ? <p>No companies are pinned yet. Use ☆ in the first column to pin one. <button className="tool" onClick={() => setMine('')}>Show all companies</button></p> : <p>No company matches. <button className="tool" onClick={clear}>Clear filters</button></p>)}
-          <p className="note">Revenue is the latest annual 10-K figure. Bars are drawn to scale against all 21 companies, and a company with no figure shows n/a and no bar. Technology layer is the company’s primary layer in the <Link to="/technology-ecosystem">ecosystem registry</Link>.</p>
+          <p className="note">Revenue is from the latest annual report (10-K, or 20-F for the Indian companies). Bars are drawn to scale against the {all.filter(r => (r.currency ?? 'USD') === 'USD').length} companies reporting in US dollars, and a company with no figure shows n/a and no bar. Technology layer is the company’s primary layer in the <Link to="/technology-ecosystem">ecosystem registry</Link>.</p>
           {picked.length > 0 && (
             <div className="cmpbar" role="region" aria-label="Comparison selection">
               <span><b>{picked.length}</b> selected: {picked.join(', ')}</span>

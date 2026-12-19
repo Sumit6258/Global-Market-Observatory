@@ -20,12 +20,25 @@ const METRICS: { id: string; key: string; label: string; unit: string; fmt: (v: 
   { id: 'operatingMargin', unit: 'fraction, 0.25 = 25%', key: 'operatingMargin', label: 'Operating margin', fmt: pct, note: 'Operating income divided by revenue.' },
   { id: 'netMargin', unit: 'fraction, 0.25 = 25%', key: 'netMargin', label: 'Net profit margin', fmt: pct, note: 'Net income divided by revenue.' },
   { id: 'fcfMargin', unit: 'fraction, 0.25 = 25%', key: 'fcfMargin', label: 'Free cash flow margin', fmt: pct, note: 'Free cash flow divided by revenue.' },
+  { id: 'operatingCashFlow', unit: 'USD', key: 'operatingCashFlow', label: 'Operating cash flow', fmt: usd, note: 'Net cash from operating activities as reported in the cash flow statement.' },
+  { id: 'capex', unit: 'USD', key: 'capex', label: 'Capital expenditure', fmt: usd, note: 'Cash paid for property, plant and equipment as reported in the cash flow statement, shown as a positive amount.' },
+  { id: 'roe', unit: 'fraction, 0.25 = 25%', key: 'roe', label: 'Return on equity', fmt: pct, note: 'Net income divided by equity at the fiscal year end, only when equity is positive.' },
+  { id: 'roa', unit: 'fraction, 0.25 = 25%', key: 'roa', label: 'Return on assets', fmt: pct, note: 'Net income divided by total assets at the fiscal year end.' },
+  { id: 'debtToEquity', unit: 'ratio, 0.50 = 0.5 times', key: 'debtToEquity', label: 'Debt-to-equity', fmt: v => `${v.toFixed(2)}×`, note: 'Long-term debt (noncurrent) divided by equity at the fiscal year end, only when equity is positive. Companies whose filings do not tag noncurrent long-term debt show a gap.' },
+]
+// The measure list is grouped so that the selector reads as income, cash and balance sheet rather than one long list.
+const GROUPS: [string, string[]][] = [
+  ['Growth and size', ['revenue-index', 'revenue', 'revenueGrowth', 'netIncome']],
+  ['Margins', ['grossMargin', 'operatingMargin', 'netMargin', 'fcfMargin']],
+  ['Cash flow', ['operatingCashFlow', 'capex', 'freeCashFlow']],
+  ['Balance sheet', ['roe', 'roa', 'debtToEquity']],
 ]
 const PRESETS: [string, string[]][] = [
   ['Cloud platforms', ['MSFT', 'AMZN', 'GOOGL', 'ORCL']],
   ['AI chips', ['NVDA', 'AMD', 'INTC', 'AVGO']],
   ['Enterprise software', ['CRM', 'NOW', 'ADBE', 'ORCL']],
   ['Data and security', ['SNOW', 'DDOG', 'CRWD', 'MDB']],
+  ['Indian companies on the SEC', ['INFY', 'WIT', 'SIFY']],
 ]
 const LABELS = ['FY −5', 'FY −4', 'FY −3', 'FY −2', 'FY −1', 'Latest FY']
 
@@ -80,7 +93,7 @@ export default function Compare() {
             </div>
             <p className="note">Select a company again to remove it.</p>
           </details>
-          <div className="filters one"><label>Measure<select value={mid} onChange={e => setMid(e.target.value)}>{METRICS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label></div>
+          <div className="filters one"><label>Measure<select value={mid} onChange={e => setMid(e.target.value)}>{GROUPS.map(([g, ids]) => <optgroup key={g} label={g}>{ids.map(id => METRICS.find(x => x.id === id)!).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</optgroup>)}</select></label></div>
           {picked.length === 0 ? <p className="mute">Select at least one company.</p> : (
             <>
               <h2>{m.label}</h2>
@@ -97,6 +110,10 @@ export default function Compare() {
               </table></div>
             </>
           )}
+          <h2>Share-price performance</h2>
+          <div className="unavail" role="note">
+            <b>Not available.</b> Comparing share prices needs a price history that may be shown publicly, and no licensed price source is connected. Everything above compares annual reported results, which are not prices, so the two are kept apart. <Link to="/methodology/limitations/no-live-data">Why prices are not shown</Link>
+          </div>
         </>
       )}
     </section>

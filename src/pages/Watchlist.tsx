@@ -130,7 +130,7 @@ export default function Watchlist() {
       {loading ? <Loading h={260} label="Loading My companies" /> : !covered.length ? <Failed what="Company data" error={error} onRetry={reload} /> : list.length ? (
         <>
           <div className="toolbar">
-            <span className="note" role="status">{list.length} pinned. Figures are from each company’s latest annual report (10-K or 20-F); no prices, because no licensed price source is connected.</span>
+            <span className="note" role="status">{list.length} pinned. Figures are from each company’s latest annual report (10-K or 20-F); no prices, because this site calculates nothing from prices.</span>
             {cmp.length > 0 && <Link className="tool" to={`/compare?c=${cmp.join(',')}`}>{cmp.length === 1 ? 'Open in Compare' : `Compare ${list.length > 4 ? 'the first four' : 'them'}`}</Link>}
             <Link className="tool" to="/narrative?co=mine">Their filings in the Narrative</Link>
             <CopyLink label="Copy a link to share this list" url={absolute(sharePath(list))} />
@@ -155,7 +155,7 @@ export default function Watchlist() {
           <ul className="addlist">
             {found.map(c => <li key={c.ticker}><Link to={companyPath(c.ticker)}>{c.company}</Link> <span className="tk">{c.ticker}</span><PinButton ticker={c.ticker} name={c.company} /></li>)}
           </ul>
-          <p className="note">Watchlist prices and daily movement are not shown: they need a licensed price source, which is not connected. <Link to="/methodology/limitations/watchlist">About My companies</Link></p>
+          <p className="note">Watchlist prices and daily movement are not shown: this site holds no prices to calculate them from. Each company page has a delayed TradingView price chart. <Link to="/methodology/limitations/watchlist">About My companies</Link></p>
         </section>
       )}
     </section>

@@ -7,6 +7,7 @@ import { ago, useData, useStatus, type CompaniesFile, type FilingsFile, type Fun
 import { retDate as monthRet } from '../engine'
 import { filingsWindow, newestFiling, pulseSummary } from '../lib/glance'
 import { Activity, Changes, Fx, FxMajor } from './Live'
+import { PulseMarkets } from './MarketsTV'
 import Glance from './Glance'
 import { usePageTitle } from '../lib/page'
 import { useWatchlist } from '../lib/watchlist'
@@ -35,7 +36,7 @@ export default function Pulse() {
         </div>
         <div className="sessions">
           {KEYS.map(k => <p key={k}><b>{MARKETS[k].name}</b>, {localTime(MARKETS[k].tz, now)}<br /><span className="mute">{session(MARKETS[k], now)}</span></p>)}
-          <p className="mute">Last data refresh: {st ? ago(st.generatedAt) : 'not available yet'}. Data is delayed or end-of-day, never real-time.</p>
+          <p className="mute">Last data refresh: {st ? ago(st.generatedAt) : 'not available yet'}. This site’s own data is end of day or older. Market panels from TradingView say which of their prices are delayed, end of day or real time.</p>
         </div>
       </div>
 
@@ -49,17 +50,12 @@ export default function Pulse() {
         <Activity />
         <Changes />
       </section>
-      {!DEMO && (
-        <section>
-          <h2>Markets</h2>
-          <p className="lede">Index, sector and price panels are not shown because no licensed price source is connected yet. <Link to="/methodology/limitations/no-live-data">Why</Link> <Link to="/methodology/coverage/india">Indian market coverage</Link></p>
-        </section>
-      )}
+      {!DEMO && <PulseMarkets />}
       {DEMO && <PulseDemo />}
 
       <section>
         <h2>Sources and method</h2>
-        <p>USD/INR comes from <Link to="/methodology/sources/frankfurter">Frankfurter</Link> and filings from <Link to="/methodology/sources/sec-edgar">SEC EDGAR</Link>, refreshed on a schedule by GitHub Actions. {DEMO ? 'Synthetic DEMO figures are switched on in this build.' : 'No price panels are shown because no licensed price source is connected.'} <Link to="/methodology">Open Methodology and Data Sources</Link> for the registry, the freshness ledger and known limitations.</p>
+        <p>USD/INR comes from <Link to="/methodology/sources/frankfurter">Frankfurter</Link> and filings from <Link to="/methodology/sources/sec-edgar">SEC EDGAR</Link>, refreshed on a schedule by GitHub Actions. {DEMO ? 'Synthetic DEMO figures are switched on in this build.' : 'Market prices appear only in TradingView’s free widgets, which this site displays but does not store or compute with.'} <Link to="/methodology">Open Methodology and Data Sources</Link> for the registry, the freshness ledger and known limitations.</p>
       </section>
     </>
   )
@@ -81,7 +77,7 @@ function Summary() {
   return (
     <>
       {lines.length ? <p className="lede summary">{lines.join(' ')}</p> : <p className="lede summary mute">Loading the latest data.</p>}
-      <p className="note">Stock prices, indices and sector moves are not shown: no licensed price source is connected. <Link to="/methodology/limitations/no-live-data">Why</Link></p>
+      <p className="note">These lines come from this site’s own data. Market prices are in the Markets section below, from TradingView. <Link to="/methodology/limitations/market-widgets">About those panels</Link></p>
     </>
   )
 }

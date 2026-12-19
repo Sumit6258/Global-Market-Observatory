@@ -165,39 +165,43 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
   const tickers = [...new Set(events.map(e => e.ticker))].sort()
   const layerOf = (t: string) => ENTITIES.find(x => x.research === t)?.memberships[0].layer ?? 0
   const groups = group === 'layer' ? layerGroups(tickers, layerOf, LAYERS) : [{ head: '', tickers }]
-  // Phones get a tighter label column and rows, and a tick every four weeks so the dates stay readable.
+  // Phones get a tighter label column and rows.
   const tight = w < 600
   const L = tight ? 58 : 66, R = tight ? 8 : 12, T = 26, RH = tight ? 28 : 30, HH = 22
-  let y = T
-  const rows: { ticker?: string; head?: string; y: number }[] = []
-  for (const g of groups) { if (g.head) { rows.push({ head: g.head, y }); y += HH } for (const t of g.tickers) { rows.push({ ticker: t, y }); y += RH } }
-  const h = y + 8
   const t0 = Date.parse(`${from}T00:00:00Z`), t1 = Date.parse(`${to}T00:00:00Z`) + 864e5
   const X = (t: number) => L + ((t - t0) / (t1 - t0)) * (w - L - R)
   const weeksT: number[] = []
-  for (let t = t0; t <= t1; t += (tight ? 28 : 14) * 864e5) weeksT.push(t)
-  // Filings on the same day for one company keep their exact date and are spread vertically instead.
-  // Markers of one company that would land within 8px of each other (the same day, or a few days apart on a phone) form a
-  // cluster and stack vertically within the row, each at its own date. Their tap targets split the row height (no overlap),
-  // so every filing can be selected with a pointer.
-  const placed = events.flatMap(e => { const row = rows.find(r => r.ticker === e.ticker); return row ? [{ e, row, cx: X(Date.parse(`${e.filed}T12:00:00Z`)) }] : [] })
-  const cluster = new Map<Filing, { n: number; size: number }>()
-  for (const r of rows) {
-    const inRow = placed.filter(p => p.row === r).sort((a, b) => a.cx - b.cx || a.e.accepted.localeCompare(b.e.accepted))
-    for (let i = 0; i < inRow.length;) {
-      let j = i + 1
-      while (j < inRow.length && inRow[j].cx - inRow[j - 1].cx < 8) j++
-      for (let k = i; k < j; k++) cluster.set(inRow[k].e, { n: k - i, size: j - i })
-      i = j
+  // Ticks fall on whole weeks, spaced so labels stay about 52 px apart whatever the window length and screen width.
+  const stepDays = Math.max(7, Math.ceil((((t1 - t0) / 864e5) * 52) / Math.max(1, w - L - R) / 7) * 7)
+  for (let t = t0; t <= t1; t += stepDays * 864e5) weeksT.push(t)
+  // Each filing keeps its exact date. Within a company's row, a filing takes the first lane in which it sits at least
+  // MIN px after the previous marker; same-day filings therefore get lanes of their own. A row grows only when it needs
+  // more lanes than fit, so markers never overlap and every one can be selected with a pointer, even over a long window.
+  const MIN = 10, LANE = 10
+  const laneOf = new Map<Filing, number>(), lanes = new Map<string, number>()
+  for (const t of tickers) {
+    const inRow = events.filter(e => e.ticker === t).map(e => ({ e, cx: X(Date.parse(`${e.filed}T12:00:00Z`)) })).sort((a, b) => a.cx - b.cx || a.e.accepted.localeCompare(b.e.accepted))
+    const last: number[] = []
+    for (const { e, cx } of inRow) {
+      let k = last.findIndex(x => cx - x >= MIN)
+      if (k < 0) { k = last.length; last.push(cx) } else last[k] = cx
+      laneOf.set(e, k)
     }
+    lanes.set(t, Math.max(1, last.length))
   }
-  const marks = placed.map(({ e, row, cx }) => {
-    const { n, size } = cluster.get(e) ?? { n: 0, size: 1 }, gap = size > 1 ? Math.min(12, (RH - 4) / (size - 1)) : 0
-    return { e, key: evKey(e), cx, cy: row.y + RH / 2 + (n - (size - 1) / 2) * gap, ry: size > 1 ? gap / 2 : 11, label: `${e.company} filed Form ${e.form} on ${full(e.filed)}` }
+  const rowH = (t: string) => Math.max(RH, (lanes.get(t) ?? 1) * LANE + 10)
+  let y = T
+  const rows: { ticker?: string; head?: string; y: number; h: number }[] = []
+  for (const g of groups) { if (g.head) { rows.push({ head: g.head, y, h: HH }); y += HH } for (const t of g.tickers) { const rh = rowH(t); rows.push({ ticker: t, y, h: rh }); y += rh } }
+  const h = y + 8
+  const marks = events.flatMap(e => {
+    const row = rows.find(r => r.ticker === e.ticker)
+    if (!row) return []
+    const n = lanes.get(e.ticker) ?? 1, k = laneOf.get(e) ?? 0
+    return [{ e, key: evKey(e), cx: X(Date.parse(`${e.filed}T12:00:00Z`)), cy: row.y + row.h / 2 + (k - (n - 1) / 2) * LANE, lane: k, ry: n > 1 ? LANE / 2 : 11, label: `${e.company} filed Form ${e.form} on ${full(e.filed)}` }]
   })
-  // Filings a day or two apart sit closer than a tap target is wide. Each target is narrowed to half the gap to its nearest
-  // neighbour in the same row and band, so targets never overlap and every marker stays selectable.
-  const rx = new Map(marks.map(m => [m.key, Math.max(3, Math.min(11, ...marks.filter(o => o !== m && o.e.ticker === m.e.ticker && Math.abs(o.cy - m.cy) < o.ry + m.ry).map(o => Math.abs(o.cx - m.cx) / 2)))]))
+  // A tap target is as wide as half the gap to the nearest marker in the same lane (at most 11 px), so targets never overlap.
+  const rx = new Map(marks.map(m => [m.key, Math.max(MIN / 2, Math.min(11, ...marks.filter(o => o !== m && o.e.ticker === m.e.ticker && o.lane === m.lane).map(o => Math.abs(o.cx - m.cx) / 2)))]))
   const spots: Spot[] = marks.map(m => ({ id: m.key, x: m.cx, y: m.cy, row: m.e.ticker }))
   const first = [...marks].sort((a, b) => a.cy - b.cy || a.cx - b.cx)[0]?.key
   const tabId = marks.some(m => m.key === focusId) ? focusId : marks.some(m => m.key === selectedKey) ? selectedKey : first
@@ -213,7 +217,7 @@ export function FilingTimeline({ events, visible, selectedKey, onSelect, group, 
     <div className="timeline" ref={box} data-avoid-float="">
       <svg ref={svgRef} width={w} height={h} role="group" aria-label="Filing timeline: one row per company, one marker per filing. Use the arrow keys to move between filings.">
         {weeksT.map(t => <g key={t}><line x1={X(t)} x2={X(t)} y1={T - 6} y2={h - 6} className="grid" /><text x={X(t)} y={14} textAnchor="middle" className="ax">{dfmt(t, false)}</text></g>)}
-        {rows.map((r, i) => r.head ? <text key={i} x={4} y={r.y + 15} className="lh">{r.head}</text> : <g key={i}><line x1={L} x2={w - R} y1={r.y + RH / 2} y2={r.y + RH / 2} className="row" /><text x={L - 8} y={r.y + RH / 2 + 4} textAnchor="end" className="tk">{r.ticker}</text></g>)}
+        {rows.map((r, i) => r.head ? <text key={i} x={4} y={r.y + 15} className="lh">{r.head}</text> : <g key={i}><line x1={L} x2={w - R} y1={r.y + r.h / 2} y2={r.y + r.h / 2} className="row" /><text x={L - 8} y={r.y + r.h / 2 + 4} textAnchor="end" className="tk">{r.ticker}</text></g>)}
         {marks.map(mk => {
           const { e, cx, cy, ry } = mk
           const g = formGroup(e.form), amend = e.form.endsWith('/A'), on = mk.key === selectedKey

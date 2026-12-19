@@ -47,9 +47,9 @@ function Legend() {
       <span><span className="chip ghost">Ghost</span> a further role of a company placed elsewhere in the layer</span>
       <span><span className="tagp">?</span> classification needs review</span>
       <span>{line('commercial ok')} verified commercial relationship</span>
-      <span>{line('commercial un')} commercial, source not yet checked</span>
-      <span>{line('integration un')} product or platform integration</span>
-      <span>{line('competitive')} competitor</span>
+      <span>{line('integration ok')} verified product or platform integration</span>
+      <span>{line('competitive ok')} verified competitor</span>
+      <span>{line('commercial un')} unverified hypothesis, not a confirmed connection</span>
       <span><span className="rail-key" aria-hidden="true" /> general dependency between layers, no company pair implied</span>
     </div>
   )

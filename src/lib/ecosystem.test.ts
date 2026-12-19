@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CATEGORIES, ENTITIES, LAYERS, RELATIONS } from '../data/technology-ecosystem'
-import { EVIDENCE_LABEL, NO_FILTERS, breakdown, chipActive, chipsIn, coverage, lanesIn, relationsByEvidence, entityById, filterEntities, multiLayer, registryStats, relationsOf, researchPath, validate } from './ecosystem'
+import { EVIDENCE_LABEL, NO_FILTERS, evidenceClass, breakdown, chipActive, chipsIn, coverage, lanesIn, relationsByEvidence, entityById, filterEntities, multiLayer, registryStats, relationsOf, researchPath, validate } from './ecosystem'
 
 const ids = (f: Parameters<typeof filterEntities>[0]) => filterEntities(f).map(e => e.id)
 const copy = () => ({ entities: structuredClone(ENTITIES), categories: structuredClone(CATEGORIES), relations: structuredClone(RELATIONS) })
@@ -125,12 +125,32 @@ describe('lanes, coverage and evidence classes', () => {
     expect(gpu.entities).toBe(gpu.memberships)
     expect(gpu.members.map(x => x.e.id).sort()).toEqual(['amd', 'nvidia'])
   })
-  it('separates verified commercial relationships from unchecked ones', () => {
+  it('groups relationships by evidence, with checked ones as facts', () => {
     const groups = Object.fromEntries(relationsByEvidence('nvidia').map(g => [g.k, g.items.map(r => (r.from === 'nvidia' ? r.to : r.from)).sort()]))
-    expect(groups.verified).toEqual(['micron'])
-    expect(groups['commercial-unchecked']).toEqual(['tsmc'])
+    expect(groups.verified).toEqual(['micron', 'tsmc'])
     expect(groups.integration).toEqual(['alphabet', 'amazon', 'microsoft'])
     expect(groups.competitive).toEqual(['amd'])
+    expect(groups.unverified).toBeUndefined()
     expect(EVIDENCE_LABEL.verified).toContain('Verified')
+  })
+  it('treats any relationship without a check as an unverified hypothesis, whatever its kind', () => {
+    for (const kind of ['commercial', 'integration', 'competitive'] as const) expect(evidenceClass({ from: 'a', to: 'b', kind, type: 'x', text: 'x', sources: ['https://example.com/'] })).toBe('unverified')
+    const amat = relationsByEvidence('amat').find(g => g.k === 'unverified')
+    expect(amat?.items.map(r => r.to)).toEqual(['tsmc'])
+    expect(EVIDENCE_LABEL.unverified).toMatch(/Unverified hypotheses/)
+  })
+  it('records every check as document and section, then the explanation, with a review date no later than today', () => {
+    const checks = [...ENTITIES.flatMap(e => e.memberships.flatMap(m => (m.check ? [m.check] : []))), ...RELATIONS.flatMap(r => (r.check ? [r.check] : []))]
+    const today = new Date().toISOString().slice(0, 10)
+    for (const c of checks) {
+      expect(c.note, c.note).toMatch(/^[^:]{6,}: \S/)
+      expect(c.date <= today, `${c.date} is in the future`).toBe(true)
+    }
+  })
+  it('keeps the counts honest: every role and relationship is counted, checked or not', () => {
+    const st = registryStats()
+    expect(st.memberships).toBe(ENTITIES.reduce((n, e) => n + e.memberships.length, 0))
+    expect(st.checkedRelations).toBe(RELATIONS.filter(r => r.check).length)
+    expect(RELATIONS.length).toBe(21)
   })
 })

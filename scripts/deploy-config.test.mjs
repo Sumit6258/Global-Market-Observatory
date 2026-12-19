@@ -65,3 +65,17 @@ test('the production build serves everything from the domain root', { timeout: 1
     for (const d of ['fx.json', 'filings.json', 'fundamentals.json', 'companies.json']) assert.ok(data.includes(d), `${d} must be published at /data/${d}`)
   } finally { rmSync(out, { recursive: true, force: true }) }
 })
+
+// Actions on the Node 20 runtime are deprecated on GitHub-hosted runners. These majors run on Node 24, per their release notes:
+// checkout v5 ("use node 24"), setup-node v5 ("use node24"), deploy-pages v5 ("Node.js version to 24.x"),
+// upload-pages-artifact v5 (upload-artifact v7). The build itself runs on Node 22 LTS, the version the tests are run with.
+test('workflows use maintained action majors and a supported Node.js release', () => {
+  const MIN = { 'actions/checkout': 5, 'actions/setup-node': 5, 'actions/upload-pages-artifact': 5, 'actions/deploy-pages': 5 }
+  for (const f of ['deploy.yml', 'data.yml']) {
+    const y = read(`.github/workflows/${f}`)
+    for (const [, name, major] of y.matchAll(/uses:\s*([\w-]+\/[\w-]+)@v(\d+)/g)) {
+      if (MIN[name]) assert.ok(Number(major) >= MIN[name], `${f}: ${name}@v${major} is older than v${MIN[name]}`)
+    }
+    for (const [, v] of y.matchAll(/node-version:\s*['"]?(\d+)/g)) assert.ok(Number(v) >= 22, `${f}: Node.js ${v} is past end of life`)
+  }
+})

@@ -73,7 +73,7 @@ function Shell({ children }: { children: ReactNode }) {
     <>
       <button className="skip" onClick={() => { const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView() }}>Skip to main content</button>
       <div className="demo-bar" role="status">
-        {DEMO ? 'Demo build. Every figure is a synthetic fixture, not market data. ' : 'Delayed and end-of-day data from public sources, refreshed on a schedule. Not real-time. '}<Link to={DEMO ? '/methodology/limitations/no-live-data' : '/methodology/freshness/ledger'}>{DEMO ? 'Why' : 'Freshness ledger'}</Link>
+        {DEMO ? 'Demo build. Every figure is a synthetic fixture, not market data. ' : 'This site’s data is end of day or older, refreshed on a schedule. TradingView panels label their own delays. '}<Link to={DEMO ? '/methodology/limitations/no-live-data' : '/methodology/freshness/ledger'}>{DEMO ? 'Why' : 'Freshness ledger'}</Link>
       </div>
       <header className="top">
         <div className="wrap bar" ref={bar}>

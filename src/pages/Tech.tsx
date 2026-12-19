@@ -76,7 +76,7 @@ export default function Tech() {
       {!DEMO && (
         <section>
           <h2>Technology Performance Baskets</h2>
-          <p className="lede">Baskets need real price history, so they are switched off until a licensed price source is connected. Their definitions are on <Link to="/methodology/baskets/method">the methodology page</Link>.</p>
+          <p className="lede">Baskets need a price history this site can calculate with, and it holds none (TradingView widgets display prices but cannot be read), so they are switched off. Their definitions are on <Link to="/methodology/baskets/method">the methodology page</Link>.</p>
         </section>
       )}
     </>

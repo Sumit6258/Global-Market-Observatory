@@ -405,3 +405,12 @@ details.profile{margin:8px 0 0}details.profile>summary{cursor:pointer;font-weigh
 .ps-hit{fill:transparent}.ps-m.us{fill:var(--cobalt)}.ps-m.in{fill:var(--c3)}.pstrip a:focus-visible .ps-m,.pstrip a:hover .ps-m{stroke:var(--ink);stroke-width:2}
 .pstrip a:focus-visible{outline:none}.pstrip a:focus-visible .ps-hit{stroke:var(--cobalt);stroke-width:2}
 .pol-list summary{cursor:pointer;font-size:14px;padding:6px 0}
+
+/* Any relationship without a checked source is drawn as a hypothesis: grey, thin and dotted, whatever its kind */
+.eco-lines path.un,.eco-legend .un{stroke:var(--mute)!important;stroke-width:1.4!important;stroke-dasharray:2 6!important;opacity:.75}
+/* TradingView widgets: reserved height, our caption and attribution under each */
+.tv{margin:12px 0 22px}.tv-box{position:relative;border:1px solid var(--line);overflow:hidden}
+.tv-box .tradingview-widget-container{width:100%}
+.tv-msg{position:absolute;left:12px;right:12px;top:12px;margin:0;max-width:none;background:var(--paper)}.tv-wait{position:absolute;left:14px;top:12px;margin:0;font-size:13px}
+.tv-cap{font-size:13px;margin-top:6px;line-height:1.5}.tv-cap a{font-weight:600}
+.tv-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:900px){.tv-grid{grid-template-columns:1fr}}

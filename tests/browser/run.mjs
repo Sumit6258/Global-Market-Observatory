@@ -42,9 +42,11 @@ async function fresh({ width = 1440, height = 900, storage = {}, blockStorage = 
     if (block) { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError') } }); return }
     if (!sessionStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); if (th) localStorage.setItem('theme', th); sessionStorage.setItem('__seeded', '1') }
   }, [storage, blockStorage, theme])
+  // Tests never contact TradingView: its widget requests are refused, which exercises the "could not be reached" state.
+  await ctx.route(/tradingview\.com/, r => r.abort())
   const page = await ctx.newPage()
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`) })
+  page.on('console', m => { if (m.type() === 'error' && !/tradingview\.com/.test(m.location().url)) errors.push(`${m.text()} ${m.location().url}`) })
   page.on('pageerror', e => errors.push(e.message))
   return { ctx, page, errors }
 }
@@ -550,6 +552,16 @@ const india = async (name, fn) => hasIndia ? check(name, fn) : (results.push([tr
     await page.setViewportSize({ width: 1440, height: 900 })
     expect(!blocked.length, blocked.slice(0, 3).join(' | '))
   })
+  await check('release: timeline date labels never overlap, over the full one-year window', async () => {
+    const bad = []
+    for (const w of [320, 390, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 }); await go(page, '/narrative')
+      const o = await page.$$eval('svg[aria-label^="Filing timeline"] text.ax', ts => { const bs = ts.map(t => t.getBoundingClientRect()); let n = 0; for (let i = 1; i < bs.length; i++) if (bs[i].left < bs[i - 1].right) n++; return n })
+      if (o) bad.push(`${w}px: ${o} overlapping labels`)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect(!bad.length, bad.join(' | '))
+  })
   await check('p14: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
   await ctx.close()
 }
@@ -680,7 +692,7 @@ const fx = async (name, fn) => hasFx ? check(name, fn) : (results.push([true, `$
     for (const o of ['Capital expenditure', 'Operating cash flow', 'Return on equity', 'Debt-to-equity']) expect(opts.includes(o), `no ${o}`)
     expect(/report in Indian rupees/.test(await page.locator('main').innerText()), 'rupee companies not set apart on a money measure')
     expect(await page.getByRole('heading', { name: 'Share-price performance' }).isVisible(), 'no share-price section')
-    expect(/Not available\./.test(await page.locator('.unavail').innerText()), 'share prices not marked unavailable')
+    expect(await page.locator('figure.tv a[href="https://www.tradingview.com/"]').count() === 1, 'share prices are not a TradingView widget with its attribution')
   })
   await check('release: most registry roles of covered companies cite their 10-K or 20-F with a section', async () => {
     await go(page, '/technology-ecosystem/nvidia')
@@ -698,6 +710,32 @@ const fx = async (name, fn) => hasFx ? check(name, fn) : (results.push([true, `$
     const sp = page.locator('#currencies .fx-sp').first()
     await sp.focus(); await page.keyboard.press('Home'); await page.waitForTimeout(100)
     expect(/ on \d{4}-\d\d-\d\d: /.test(await page.locator('#currencies .fx-r').first().innerText()), 'keyboard readout missing')
+  })
+  await check('widgets: Pulse markets load TradingView only near the viewport, keep their height and attribution, and say so when TradingView is unreachable', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await go(page, '/')
+    const figs = page.locator('#markets figure.tv')
+    expect(await figs.count() === 3, `widgets: ${await figs.count()}`)
+    expect(await page.locator('#markets script[src*="embed-widget-market-overview"]').count() === 0, 'the widget loaded before it came near the viewport')
+    expect(await page.locator('#markets a[href="https://www.tradingview.com/"]').count() === 3, 'TradingView attribution missing')
+    const before = await page.locator('#markets .tv-box').first().evaluate(e => e.getBoundingClientRect().height)
+    await page.locator('#markets').scrollIntoViewIfNeeded(); await page.waitForTimeout(600)
+    expect(await page.locator('#markets script[src*="embed-widget-market-overview"]').count() === 1, 'the widget did not load in view')
+    expect(await page.locator('#markets').getByText('TradingView could not be reached').first().isVisible(), 'no unreachable state')
+    const after = await page.locator('#markets .tv-box').first().evaluate(e => e.getBoundingClientRect().height)
+    expect(before >= 500 && Math.abs(after - before) < 1, `height moved from ${before} to ${after}`)
+    expect(/delayed/.test(await page.locator('#markets figcaption').first().innerText()), 'data type not labelled')
+  })
+  await check('widgets: each company page has its delayed share price, and only symbols from supported exchanges are embedded', async () => {
+    await go(page, '/company/WIT')
+    await page.locator('#price').scrollIntoViewIfNeeded(); await page.waitForTimeout(500)
+    const cfg = await page.locator('#price script[src*="embed-widget-symbol-overview"]').evaluate(e => JSON.parse(e.textContent))
+    expect(JSON.stringify(cfg.symbols) === JSON.stringify([['Wipro', 'NYSE:WIT|12M']]), `symbols: ${JSON.stringify(cfg.symbols)}`)
+    expect(cfg.isTransparent === true && ['light', 'dark'].includes(cfg.colorTheme), 'widget not themed')
+    await go(page, '/')
+    await page.locator('#markets').scrollIntoViewIfNeeded(); await page.waitForTimeout(500)
+    const all = await page.locator('#markets script[src*="embed-widget"]').evaluateAll(es => es.map(e => e.textContent).join(' '))
+    expect(!/NSE:/.test(all), 'an NSE symbol was embedded')
   })
   await check('release: no console errors', async () => { expect(!errors.length, errors.join(' | ')) })
   await ctx.close()

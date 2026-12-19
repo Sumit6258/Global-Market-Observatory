@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ago, useData, type FundFile, currencyOf } from '../data'
+import { ago, useData, type CompaniesFile, type FundFile, currencyOf } from '../data'
+import { ComparePrices } from './MarketsTV'
 import { alignByOrdinal, indexTo100, metricOf } from '../lib/viz'
 import { CompareChart, FundamentalsMap, useNarrow, type CSeries } from '../lib/vizcharts'
 import { show, yearsOf, CURRENCY_NAME } from '../lib/statement'
@@ -45,6 +46,7 @@ const LABELS = ['FY −5', 'FY −4', 'FY −3', 'FY −2', 'FY −1', 'Latest F
 export default function Compare() {
   usePageTitle('Compare companies')
   const { data, error, loading, reload } = useData<FundFile>('fundamentals.json')
+  const prof = useData<CompaniesFile>('companies.json').data
   // The companies and the measure live in the address, so a comparison can be shared or reopened.
   const [cRaw, setC] = useQueryParam('c', 'MSFT,GOOGL,AMZN')
   const [midRaw, setMid] = useQueryParam('m', 'revenue-index')
@@ -111,9 +113,8 @@ export default function Compare() {
             </>
           )}
           <h2>Share-price performance</h2>
-          <div className="unavail" role="note">
-            <b>Not available.</b> Comparing share prices needs a price history that may be shown publicly, and no licensed price source is connected. Everything above compares annual reported results, which are not prices, so the two are kept apart. <Link to="/methodology/limitations/no-live-data">Why prices are not shown</Link>
-          </div>
+          <p className="note">Delayed prices for the same companies from a TradingView widget, one tab each. They are TradingView’s figures, drawn in their widget, so they cannot be lined up with the annual results above or used in any calculation here.</p>
+          <ComparePrices items={sel.map(t => ({ ticker: t, name: cos.find(c => c.ticker === t)?.company ?? t, exchanges: prof?.companies.find(p => p.ticker === t)?.exchanges }))} />
         </>
       )}
     </section>

@@ -118,13 +118,14 @@ export function coverage() {
   })
 }
 
-export type Evidence = 'verified' | 'commercial-unchecked' | 'integration' | 'competitive'
+// A relationship of any kind without a check is an unverified hypothesis, never presented as a fact.
+export type Evidence = 'verified' | 'integration' | 'competitive' | 'unverified'
 export const EVIDENCE_LABEL: Record<Evidence, string> = {
   verified: 'Verified commercial relationships',
-  'commercial-unchecked': 'Commercial relationships, source not yet checked',
-  integration: 'Product or platform integrations',
-  competitive: 'Competitors',
+  integration: 'Verified product or platform integrations',
+  competitive: 'Verified competitors',
+  unverified: 'Unverified hypotheses, not confirmed by a checked source',
 }
-export const evidenceClass = (r: Relation): Evidence => (r.kind === 'competitive' ? 'competitive' : r.kind === 'integration' ? 'integration' : r.check ? 'verified' : 'commercial-unchecked')
+export const evidenceClass = (r: Relation): Evidence => (!r.check ? 'unverified' : r.kind === 'competitive' ? 'competitive' : r.kind === 'integration' ? 'integration' : 'verified')
 export const relationsByEvidence = (id: string) =>
-  (['verified', 'commercial-unchecked', 'integration', 'competitive'] as Evidence[]).map(k => ({ k, items: relationsOf(id).filter(r => evidenceClass(r) === k) })).filter(g => g.items.length)
+  (['verified', 'integration', 'competitive', 'unverified'] as Evidence[]).map(k => ({ k, items: relationsOf(id).filter(r => evidenceClass(r) === k) })).filter(g => g.items.length)

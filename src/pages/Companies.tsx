@@ -57,7 +57,7 @@ export default function Companies() {
     <section className="first">
       <nav aria-label="Breadcrumb" className="crumbs"><Link to="/technology">Technology and AI</Link> / Companies</nav>
       <h1>Companies</h1>
-      <p className="lede">Research pages built from SEC filings: annual statements, history, and corporate disclosures. No prices, because no licensed price source is connected.</p>
+      <p className="lede">Research pages built from SEC filings: annual statements, history, and corporate disclosures. Each company page also shows a delayed share-price chart from TradingView, kept apart from the filing data.</p>
       {waiting ? <Loading h={420} label="Loading companies" /> : !list.length ? <Failed what="The company directory" error={prof.error ?? fund.error} onRetry={() => { prof.reload(); fund.reload() }} /> : (
         <>
           <div className="filters">

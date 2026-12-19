@@ -7,6 +7,7 @@ import { Tag } from '../ui'
 import { downloadText, toCsv } from '../lib/csv'
 import { Loading, SectionNav, usePageTitle } from '../lib/page'
 import { changesOf, metricOf } from '../lib/viz'
+import { CompanyPrice } from './MarketsTV'
 import { ENTITIES } from '../data/technology-ecosystem'
 import { category } from '../lib/ecosystem'
 import { PinButton } from '../lib/pin'
@@ -152,6 +153,8 @@ export default function Company() {
         </section>
       )}
 
+      {pr && <CompanyPrice ticker={T} name={co?.company ?? pr.company} exchanges={pr.exchanges} />}
+
       <section id="statements">
         <h2>Financial statements</h2>
         {!co || !fund.data ? <p className="mute">Annual statements are not available yet. They appear after the first successful fundamentals refresh.</p> : (
@@ -209,7 +212,7 @@ export default function Company() {
           <li>Annual statements only, so they are not current. There are no quarterly or trailing-twelve-month figures.</li>
           <li>An item a company does not report shows n/a. Nothing is estimated.</li>
           <li>Free cash flow is operating cash flow minus gross capital expenditure and can differ from the company’s own measure.</li>
-          <li>No stock price, P/E ratio or market capitalisation, because no licensed price source is connected.</li>
+          <li>The share price is TradingView’s, in their widget, and is delayed. No P/E ratio or market capitalisation, because this site does not calculate with prices.</li>
         </ul>
       </section>
     </>

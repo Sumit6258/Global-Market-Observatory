@@ -8,9 +8,9 @@ describe('data sources shown on the Methodology page', () => {
     for (const s of prod) expect(`${s.name} ${s.supplies} ${s.access}`).not.toMatch(/synthetic|seeded random/i)
   })
 
-  it('keeps every real provider in production, including the ones not yet connected', () => {
+  it('keeps every real provider in production, including the display-only TradingView widgets', () => {
     expect(visibleSources(false).map(s => s.id)).toEqual(SOURCES.filter(s => s.id !== 'demo-fixtures').map(s => s.id))
-    expect(visibleSources(false).map(s => s.id)).toEqual(expect.arrayContaining(['sec-edgar', 'frankfurter', 'market-data']))
+    expect(visibleSources(false).map(s => s.id)).toEqual(expect.arrayContaining(['sec-edgar', 'frankfurter', 'tradingview']))
   })
 
   it('lists the DEMO fixture generator in DEMO builds, where it is the source', () => {

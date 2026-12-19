@@ -3,28 +3,25 @@
 A static financial-research site (React, TypeScript, Vite) on GitHub Pages, refreshed by GitHub Actions. No backend, no database, no credentials in the browser.
 
 ## What is real today
-"Live" means verified on https://globalmarkets.sumitsuman.com/. "Tested, ready to deploy" means implemented and passing every automated check, waiting for the next deploy and data refresh.
+"Live" means checked on https://globalmarkets.sumitsuman.com/ on 19 December 2026 (deployed commit `122c6e2`, data refreshed the same day). "This release" means implemented and passing every automated check, live once this release is deployed.
 
 | Area | Status |
 |---|---|
-| USD/INR daily reference rate and five-year history (Frankfurter) | Live |
-| The US dollar against six currencies (euro, pound sterling, yen, yuan, rupee, Canadian dollar), two years (Frankfurter) | Tested, ready to deploy; appears after the first refresh |
-| SEC filings for 24 companies: 8-K, 10-Q, 10-K, 6-K, 20-F and amendments, now one year instead of 120 days | Live for 120 days; the one-year window starts with the first refresh after deploy |
+| Coverage: 24 companies (21 US, plus Infosys, Wipro and Sify Technologies from India), all with filings, profiles and annual fundamentals | Live |
+| SEC filings for the 24 companies over the last 365 days (8-K, 10-Q, 10-K, 6-K, 20-F and amendments), refreshed twice a day | Live |
+| Annual fundamentals and ratios from SEC XBRL company facts (10-K, US GAAP; 20-F, IFRS), up to six fiscal years, each company in its own currency; rupee amounts never converted | Live |
+| USD/INR daily reference rate, five years, and the US dollar against six currencies over two years (Frankfurter, end of day) | Live |
 | Freshness ledger, STALE status, validation before publishing | Live |
-| Annual fundamentals and ratios from SEC XBRL company facts (10-K, US GAAP; 20-F, IFRS), up to six fiscal years, each company in its own currency | Live: 24 of 24 companies |
-| Indian technology companies through the SEC: Infosys (US dollars), Wipro and Sify Technologies (Indian rupees), from Form 20-F (IFRS) and Form 6-K. Rupee amounts are never converted or drawn on a dollar axis | Live |
-| Company research pages: overview, financial history, statements, filings, provenance | Live |
-| What changed in the latest annual report (company pages): paired bars for revenue, margins, cash flow, capital expenditure, leverage and cash, against the year before | Tested, ready to deploy |
-| Balance sheet and returns charts (total assets, capital expenditure, return on equity, debt-to-equity) | Tested, ready to deploy |
-| Compare: cash flow, capital expenditure, return on equity, return on assets and debt-to-equity measures; an Indian companies preset; share-price comparison marked unavailable | Tested, ready to deploy |
-| Technology and AI ecosystem: seven layers, 57 companies and organisations, 142 role classifications, 21 relationships | Live |
-| Registry evidence: 104 of 142 role classifications checked against a named section of the company's own annual report (10-K, 20-F or Samsung's Business Report) or an official company source, each with a link, a note and a date | Tested, ready to deploy (the live site shows 10) |
-| Fundamentals by layer (Technology page) | Live |
-| Market Intelligence Timeline: company, country, filing type, category, period and custom date-range filters; central-bank decisions (Federal Reserve, Reserve Bank of India) linked to the banks' own statements | Tested, ready to deploy |
+| Company pages: overview, financial history, what changed in the latest annual report, balance sheet and returns, cash flow, statements, filings, provenance | Live |
+| Compare: 14 annual measures, presets including Indian companies on the SEC | Live |
+| Technology ecosystem: seven layers, 57 companies and organisations, 142 role classifications, 21 relationships; fundamentals map and fundamentals by layer | Live |
+| Market Intelligence Timeline: company, country, filing type, category, period and date-range filters; Federal Reserve and RBI decisions linked to the banks' statements | Live |
 | My companies: pins kept in this browser, directory stars, Pulse panel, Narrative filter, Compare preset, shareable links | Live |
-| Earnings per share only on the share basis of the latest annual report | Live |
-| Index, sector, breadth and share-price data (NSE, BSE, S&P 500, Nasdaq, Dow Jones, US and Indian equities) | Blocked by licensing (see below) |
-| Quarterly statements | Not implemented by decision: fourth quarters would have to be derived from annual minus nine-month figures, which this project does not do |
+| Registry evidence: 141 of 142 roles and 20 of 21 relationships checked against an official source (filing, annual report, company documentation), each with document, section, note and date. Unverified: Tesla's Optimus role (in development) and Applied Materials supplying TSMC (no official source names it). Relationships without a check are drawn as hypotheses | This release (the live site shows 104 roles and 2 relationships) |
+| Market prices from TradingView's free widgets: index-tracking funds, US technology stocks and an S&P 500 sector heatmap and gainers and losers (delayed), BSE Sensex and BSE stocks (end of day), forex (real time); a share-price chart on every company page and in Compare | This release |
+| GitHub Actions on Node 24 action runtimes (checkout v5, setup-node v5, upload-pages-artifact v5, deploy-pages v5), build on Node 22 | This release |
+| NSE prices, NIFTY indices, real-time stock prices, price-based baskets and valuation ratios | Not available at no cost (see Licensing) |
+| Quarterly statements | Deferred: fourth quarters would have to be derived from annual minus nine-month figures, which this project does not do |
 
 Nothing synthetic ships to production. Synthetic figures exist only in development builds made with `VITE_DEMO=1`, and only those builds list the DEMO fixture generator as a source.
 
@@ -39,13 +36,18 @@ Nothing synthetic ships to production. Synthetic figures exist only in developme
 ## Develop
 `npm ci`, then `npm run lint` (strict TypeScript checks and a syntax check of the Node scripts), `npm test` (Node tests for the pipeline, Vitest for the app), `npm run test:browser`, `npm run dev`, `npm run build`. Add `VITE_DEMO=1` only for local development.
 
-## Licensing
-Prices and index values need a licence that allows public display on a website. Checked on 15 December 2026: NSE Indices requires a licence or paid subscription to use its index data, and NSE Data & Analytics licenses end-of-day data per display medium; BSE sells redistribution licences for delayed data on open websites, and licenses international clients directly from January 2027; S&P Dow Jones Indices licenses index values for display, with CME Group as agent for most real-time data; Nasdaq requires prior approval and a direct licence for any redistribution of its index data. TrueData states that public display needs written approval from the exchanges and the vendor. Until such a licence exists, these panels say they are unavailable. Frankfurter rates are free to use, including commercially. SEC filings are public and the SEC fair-access limit applies. Federal Reserve and RBI statements are linked, not copied.
+## Licensing and cost
+The site runs at no recurring cost: GitHub Pages, GitHub Actions and free data only. No paid data plan or exchange licence is used.
 
-To unblock prices: sign a display licence (or a vendor agreement that explicitly covers public website display of delayed or end-of-day data), add the key as a GitHub Actions secret, and extend the refresh job to write static JSON. No key is ever sent to the browser.
+- SEC EDGAR filings and XBRL facts are public; the SEC fair-access limit applies.
+- Frankfurter reference rates are free to use.
+- Federal Reserve and RBI statements are linked, not copied.
+- TradingView widgets are free for websites with TradingView's branding and attribution, which stay on every widget. They draw TradingView's own data inside its frame; this site cannot read, store or calculate with it, and TradingView offers no export or API. Per TradingView's widget documentation, US stocks are delayed, BSE data is end of day and OANDA forex is real time; NSE is not offered and no S&P, Dow Jones or Nasdaq index provider is listed, so those indices appear only through funds that track them.
+- The Government Open Data Licence India allows reuse of qualifying government datasets with attribution; it does not cover exchange prices, and no dataset under it is used yet.
+- Licensed NSE, BSE, S&P Dow Jones and Nasdaq data would cost money, so real-time prices, NSE data and price calculations stay unavailable.
 
 ## Known limitations and roadmap
-See the Methodology page for every known limitation. Still to come: price-based features (indices, sector performance, baskets, price comparison, Indian markets) once a licensed price source with public-display rights is connected.
+See the Methodology page for every known limitation. Not planned while the project stays free: price calculations of our own (baskets, own index levels, valuation ratios, price analytics), NSE data and real-time stock prices.
 
 ## Custom domain (permanent)
 The production site is https://globalmarkets.sumitsuman.com/, served from the domain root by GitHub Pages. Do not change this.
@@ -73,12 +75,14 @@ The production site is https://globalmarkets.sumitsuman.com/, served from the do
 | Disclosure categories (Narrative): filings by category from official 8-K item numbers, each bar filters the Narrative | Implemented and browser-tested |
 | Ecosystem on phones: the seven layers as a stacked figure with company counts by role, each row opens its layer; filters folded away | Implemented and browser-tested |
 | Company financial history charts (revenue, net income, operating margin, free cash flow, growth): year-on-year tooltips, one selected year highlighted across every chart and the statements table | Implemented and browser-tested |
-| Currency movements (Pulse): six currencies against the dollar, sparkline and shared-scale change bar per currency, five periods in the address, keyboard reading of any day | Tested, ready to deploy |
-| What changed in the latest annual report (company pages): paired bars from a shared zero line, percentage points for margins | Tested, ready to deploy |
-| Central-bank decisions strip (Narrative): one lane per country, each marker links to the statement | Tested, ready to deploy |
-| Pulse: index performance, sector treemap, market breadth, top gainers and losers | Blocked by licensing |
-| Comparison Lab on prices: normalized performance, drawdown and volatility | Blocked by licensing |
-| Technology radar and custom basket performance charts | Blocked by licensing |
+| Currency movements (Pulse): six currencies against the dollar, sparkline and shared-scale change bar per currency, five periods in the address, keyboard reading of any day | Live |
+| What changed in the latest annual report (company pages): paired bars from a shared zero line, percentage points for margins | Live |
+| Central-bank decisions strip (Narrative): one lane per country, each marker links to the statement | Live |
+| Pulse markets from TradingView: market overview tabs, S&P 500 sector heatmap, US gainers and losers, each labelled delayed, end of day or real time; lazy-loaded, themed, attribution kept, an unreachable state when TradingView is down | This release |
+| Own market breadth, index levels and price analytics | Not available at no cost |
+| Share prices in Compare and on company pages: TradingView chart, one tab per company, kept apart from the annual fundamentals | This release |
+| Comparison Lab on prices: normalised performance, drawdown and volatility computed by this site | Not available at no cost |
+| Technology radar and custom basket performance charts | Not available at no cost |
 
 ## Interaction and accessibility
 | Feature | How it works |
@@ -90,7 +94,7 @@ The production site is https://globalmarkets.sumitsuman.com/, served from the do
 | Charts and the keyboard | The timeline, weekly bars and fundamentals map are each one Tab stop, then arrow keys move between items, Enter selects and Esc clears. On the USD/INR chart the arrow keys read values, Shift with an arrow selects a period, Enter zooms. |
 | Page changes | Every page sets its own title, a skip link is the first Tab stop, a new page scrolls to the top and moves focus to the content, and an unknown address shows a 404 page. |
 
-`npm run test:browser` builds the site with the production base path, serves it and runs the browser suite in Chromium: the My companies flows, regression checks for search, shareable views, charts, downloads, titles, the skip link, the theme and the phone menu, checks for every release feature, a check that the production bundle contains no synthetic data generator, a layout check at nine widths (320, 360, 375, 390, 430, 768, 1024, 1280 and 1440 px) on every route, and axe scans of every route in light and dark themes at 1440 and 390 px and in the light theme at 768 px, with and without pinned companies. Checks that need data the pipeline has not produced yet are reported as skipped, never as passed. It needs a Chromium for Playwright (`npx playwright install chromium`, or `CHROME_PATH` pointing at an installed Chrome) and is not part of `npm test`, so the deploy does not depend on it. Not tested on physical touch devices or in Safari or Firefox.
+`npm run test:browser` builds the site with the production base path, serves it and runs the browser suite in Chromium: the My companies flows, regression checks for search, shareable views, charts, downloads, titles, the skip link, the theme and the phone menu, checks for every release feature, a check that the production bundle contains no synthetic data generator, a layout check at nine widths (320, 360, 375, 390, 430, 768, 1024, 1280 and 1440 px) on every route, and axe scans of every route in light and dark themes at 1440 and 390 px and in the light theme at 768 px, with and without pinned companies. Checks that need data the pipeline has not produced yet are reported as skipped, never as passed. TradingView is never contacted during tests: its requests are refused, which tests the unreachable state, lazy loading, reserved height and attribution, but not the widgets' content. It needs a Chromium for Playwright (`npx playwright install chromium`, or `CHROME_PATH` pointing at an installed Chrome) and is not part of `npm test`, so the deploy does not depend on it. Not tested on physical touch devices or in Safari or Firefox.
 
 Every chart is drawn only from the data files the pipeline fetched (SEC filings, SEC XBRL fundamentals, Frankfurter rates) or from the evidence registries in `src/data` (ecosystem roles and central-bank decisions, each with an official source). A company with a missing figure shows a gap or is named as not plotted; nothing is estimated. Charts were tested with a mouse and keyboard in an emulated browser, not on a physical touch device.
 
